@@ -36,10 +36,6 @@ html {
     scroll-behavior: smooth;
 }
 
-/* Grasachtergrond met maaistrepen, helemaal in CSS.
-   Wil je een echte foto? Zet bijvoorbeeld images/gras.jpg in je map en
-   vervang de background hieronder door:
-   background: url('../images/gras.jpg') center / cover fixed; */
 body {
     margin: 0;
     min-height: 100vh;
@@ -258,10 +254,10 @@ h1 {
     line-height: 1.25;
     text-transform: uppercase;
     letter-spacing: 1px;
-    color: var(--teal);
+    color: var(#000);
 }
 
-/* Rode lijn onder de titel die groeit */
+/* Rode lijn titel */
 h1::after {
     content: "";
     display: block;
