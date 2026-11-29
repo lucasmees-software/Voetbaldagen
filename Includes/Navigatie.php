@@ -15,7 +15,8 @@ $links = [
     'Kaderleden.php'  => 'Kaderleden',
     'Broodjes.php'    => 'Broodjes',
     'Inschrijven.php' => 'Inschrijven',
-    'Indelen.php' => 'Indeling'
+    'Indelen.php' => 'Indeling',
+    'Toernooien.php' => 'toernooien'
 ];
 
 // ingelogd of niet

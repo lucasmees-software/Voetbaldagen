@@ -287,6 +287,5 @@ $standaard = count($teams) > 0 ? count($teams) : 16;
             </table>
         <?php } ?>
     </main>
-
 </body>
 </html>
