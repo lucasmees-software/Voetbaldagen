@@ -8,107 +8,82 @@ $melding = '';
 $editie = $pdo->query("SELECT editie_id FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
 $editie_id = $editie['editie_id'];
 
-// Toernooi
-if (isset($_POST['toernooi_maken'])) {
-    $stmt = $pdo->prepare("SELECT soort_ploeg FROM toernooivorm WHERE toernooivorm_id = ?");
-    $stmt->execute([$_POST['toernooivorm_id']]);
-    $vorm = $stmt->fetch();
-
-    if (!$vorm) {
-        $melding = 'Kies een vorm.';
-    } else {
-        try {
-            $stmt = $pdo->prepare("INSERT INTO editie_toernooi (editie_id, toernooivorm_id, soort_ploeg, deelnemers_per_wedstrijdteam)
-                                   VALUES (?, ?, ?, ?)");
-            $stmt->execute([$editie_id, $_POST['toernooivorm_id'], $vorm['soort_ploeg'], (int) $_POST['per_team']]);
-            $melding = 'Toernooi aangemaakt.';
-        } catch (PDOException $e) {
-            $melding = 'Toernooi aanmaken mislukt.';
-        }
-    }
-}
-
-// Ploeg
-if (isset($_POST['ploeg_maken'])) {
-    $naam = trim($_POST['naam']);
-
-    if ($naam == '') {
-        $melding = 'Vul een naam in.';
-    } else {
-        try {
-            $stmt = $pdo->prepare("INSERT INTO ploeg (soort, naam) VALUES (?, ?)");
-            $stmt->execute([$_POST['soort'], $naam]);
-            $melding = 'Ploeg toegevoegd.';
-        } catch (PDOException $e) {
-            $melding = 'Ploeg bestaat al of is ongeldig.';
-        }
-    }
-}
-
-// Koppelen
-if (isset($_POST['ploeg_koppelen'])) {
-    $stmt = $pdo->prepare("SELECT soort_ploeg FROM editie_toernooi WHERE editie_toernooi_id = ? AND editie_id = ?");
-    $stmt->execute([$_POST['editie_toernooi_id'], $editie_id]);
-    $toernooi = $stmt->fetch();
-
-    if ($toernooi) {
-        try {
-            $stmt = $pdo->prepare("INSERT INTO toernooi_ploeg (editie_toernooi_id, ploeg_id, soort_ploeg) VALUES (?, ?, ?)");
-            $stmt->execute([$_POST['editie_toernooi_id'], $_POST['ploeg_id'], $toernooi['soort_ploeg']]);
-            $melding = 'Ploeg gekoppeld.';
-        } catch (PDOException $e) {
-            $melding = 'Koppelen mislukt, controleer de soort ploeg.';
-        }
-    }
-}
-
-// Ontkoppelen
-if (isset($_POST['ploeg_ontkoppelen'])) {
+// Team
+if (isset($_POST['team_maken'])) {
     try {
-        $stmt = $pdo->prepare("DELETE FROM toernooi_ploeg WHERE toernooi_ploeg_id = ?");
-        $stmt->execute([$_POST['toernooi_ploeg_id']]);
-        $melding = 'Ploeg losgekoppeld.';
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam (editie_id, editie_toernooi_id, toernooi_ploeg_id, basisteam_id)
+                               VALUES (?, ?, ?, ?)");
+        $stmt->execute([$editie_id, $_POST['editie_toernooi_id'], $_POST['toernooi_ploeg_id'], $_POST['basisteam_id']]);
+        $wedstrijdteam_id = $pdo->lastInsertId();
+
+        // Spelers
+        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
+                               SELECT editie_id, basisteam_id, inschrijving_id, ?
+                               FROM basisteam_deelnemer WHERE editie_id = ? AND basisteam_id = ?");
+        $stmt->execute([$wedstrijdteam_id, $editie_id, $_POST['basisteam_id']]);
+
+        $pdo->commit();
+        $melding = 'Team gekoppeld.';
     } catch (PDOException $e) {
-        $melding = 'Niet mogelijk, de ploeg wordt nog gebruikt.';
-    }
-}
-
-// Veld
-if (isset($_POST['veld_maken'])) {
-    $naam = trim($_POST['veld_naam']);
-
-    if ($naam == '') {
-        $melding = 'Vul een veldnaam in.';
-    } else {
-        try {
-            $stmt = $pdo->prepare("INSERT INTO veld (editie_id, naam) VALUES (?, ?)");
-            $stmt->execute([$editie_id, $naam]);
-            $melding = 'Veld toegevoegd.';
-        } catch (PDOException $e) {
-            $melding = 'Veld bestaat al.';
-        }
+        $pdo->rollBack();
+        $melding = 'Koppelen mislukt: ' . $e->getMessage();
     }
 }
 
 // Verwijderen
-if (isset($_POST['veld_verwijderen'])) {
+if (isset($_POST['team_verwijderen'])) {
     try {
-        $stmt = $pdo->prepare("DELETE FROM veld WHERE veld_id = ? AND editie_id = ?");
-        $stmt->execute([$_POST['veld_id'], $editie_id]);
-        $melding = 'Veld verwijderd.';
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare("DELETE FROM wedstrijdteam_deelnemer WHERE editie_id = ? AND wedstrijdteam_id = ?");
+        $stmt->execute([$editie_id, $_POST['wedstrijdteam_id']]);
+
+        $stmt = $pdo->prepare("DELETE FROM wedstrijdteam WHERE editie_id = ? AND wedstrijdteam_id = ?");
+        $stmt->execute([$editie_id, $_POST['wedstrijdteam_id']]);
+
+        $pdo->commit();
+        $melding = 'Team verwijderd.';
     } catch (PDOException $e) {
-        $melding = 'Niet mogelijk, het veld wordt nog gebruikt.';
+        $pdo->rollBack();
+        $melding = 'Niet mogelijk, het team zit in een wedstrijd.';
     }
 }
 
-// Vormen
-$vormen = $pdo->query("SELECT toernooivorm_id, naam, soort_ploeg FROM toernooivorm ORDER BY naam")->fetchAll();
+// Wedstrijd
+if (isset($_POST['wedstrijd_maken'])) {
+    if ($_POST['thuis'] == $_POST['uit']) {
+        $melding = 'Kies twee verschillende teams.';
+    } else {
+        $veld = $_POST['veld_id'] == '' ? null : $_POST['veld_id'];
+        $tijd = $_POST['tijd'] == '' ? null : str_replace('T', ' ', $_POST['tijd']) . ':00';
 
-// Ploegen
-$ploegen = $pdo->query("SELECT ploeg_id, naam, soort FROM ploeg ORDER BY naam")->fetchAll();
+        try {
+            $stmt = $pdo->prepare("INSERT INTO wedstrijd
+                (editie_id, editie_toernooi_id, thuis_wedstrijdteam_id, uit_wedstrijdteam_id, veld_id, gepland_vanaf, status, score_versie)
+                VALUES (?, ?, ?, ?, ?, ?, 'GEPLAND', 0)");
+            $stmt->execute([$editie_id, $_POST['editie_toernooi_id'], $_POST['thuis'], $_POST['uit'], $veld, $tijd]);
+            $melding = 'Wedstrijd gepland.';
+        } catch (PDOException $e) {
+            $melding = 'Plannen mislukt: ' . $e->getMessage();
+        }
+    }
+}
+
+// Wedstrijd weg
+if (isset($_POST['wedstrijd_verwijderen'])) {
+    try {
+        $stmt = $pdo->prepare("DELETE FROM wedstrijd WHERE editie_id = ? AND wedstrijd_id = ?");
+        $stmt->execute([$editie_id, $_POST['wedstrijd_id']]);
+        $melding = 'Wedstrijd verwijderd.';
+    } catch (PDOException $e) {
+        $melding = 'Niet mogelijk, er zijn al scores gewijzigd.';
+    }
+}
 
 // Toernooien
-$stmt = $pdo->prepare("SELECT et.editie_toernooi_id, et.soort_ploeg, et.deelnemers_per_wedstrijdteam, tv.naam
+$stmt = $pdo->prepare("SELECT et.editie_toernooi_id, tv.naam
     FROM editie_toernooi et
     JOIN toernooivorm tv ON tv.toernooivorm_id = et.toernooivorm_id
     WHERE et.editie_id = ?
@@ -116,24 +91,76 @@ $stmt = $pdo->prepare("SELECT et.editie_toernooi_id, et.soort_ploeg, et.deelneme
 $stmt->execute([$editie_id]);
 $toernooien = $stmt->fetchAll();
 
-// Gekoppeld
-$stmt = $pdo->prepare("SELECT tp.toernooi_ploeg_id, tp.editie_toernooi_id, tp.ploeg_id, p.naam
+// Basisteams
+$stmt = $pdo->prepare("SELECT b.basisteam_id, b.naam, COUNT(bd.inschrijving_id) AS aantal
+    FROM basisteam b
+    LEFT JOIN basisteam_deelnemer bd ON bd.basisteam_id = b.basisteam_id
+    WHERE b.editie_id = ?
+    GROUP BY b.basisteam_id, b.naam
+    ORDER BY b.basisteam_id");
+$stmt->execute([$editie_id]);
+$basisteams = $stmt->fetchAll();
+
+// Ploegen
+$stmt = $pdo->prepare("SELECT tp.toernooi_ploeg_id, tp.editie_toernooi_id, p.naam
     FROM toernooi_ploeg tp
     JOIN ploeg p ON p.ploeg_id = tp.ploeg_id
     JOIN editie_toernooi et ON et.editie_toernooi_id = tp.editie_toernooi_id
     WHERE et.editie_id = ?
+    AND tp.toernooi_ploeg_id NOT IN (SELECT toernooi_ploeg_id FROM wedstrijdteam WHERE editie_id = ?)
+    ORDER BY p.naam");
+$stmt->execute([$editie_id, $editie_id]);
+
+$ploegen = [];
+foreach ($stmt->fetchAll() as $rij) {
+    $ploegen[$rij['editie_toernooi_id']][] = $rij;
+}
+
+// Teams
+$stmt = $pdo->prepare("SELECT wt.wedstrijdteam_id, wt.editie_toernooi_id, wt.basisteam_id,
+        b.naam AS team, p.naam AS ploeg,
+        (SELECT COUNT(*) FROM wedstrijdteam_deelnemer wd WHERE wd.wedstrijdteam_id = wt.wedstrijdteam_id) AS aantal
+    FROM wedstrijdteam wt
+    JOIN basisteam b ON b.basisteam_id = wt.basisteam_id
+    JOIN toernooi_ploeg tp ON tp.toernooi_ploeg_id = wt.toernooi_ploeg_id
+    JOIN ploeg p ON p.ploeg_id = tp.ploeg_id
+    WHERE wt.editie_id = ?
     ORDER BY p.naam");
 $stmt->execute([$editie_id]);
 
-$gekoppeld = [];
+$teams = [];
+$gebruikt = [];
 foreach ($stmt->fetchAll() as $rij) {
-    $gekoppeld[$rij['editie_toernooi_id']][] = $rij;
+    $teams[$rij['editie_toernooi_id']][] = $rij;
+    $gebruikt[$rij['editie_toernooi_id']][] = $rij['basisteam_id'];
 }
 
 // Velden
 $stmt = $pdo->prepare("SELECT veld_id, naam FROM veld WHERE editie_id = ? ORDER BY naam");
 $stmt->execute([$editie_id]);
 $velden = $stmt->fetchAll();
+
+// Wedstrijden
+$stmt = $pdo->prepare("SELECT w.wedstrijd_id, w.gepland_vanaf, w.status, w.score_thuis, w.score_uit,
+        v.naam AS veld, tv.naam AS toernooi,
+        CONCAT(pth.naam, ' (', bth.naam, ')') AS thuis,
+        CONCAT(puit.naam, ' (', buit.naam, ')') AS uit
+    FROM wedstrijd w
+    JOIN editie_toernooi et ON et.editie_toernooi_id = w.editie_toernooi_id
+    JOIN toernooivorm tv ON tv.toernooivorm_id = et.toernooivorm_id
+    JOIN wedstrijdteam wth ON wth.wedstrijdteam_id = w.thuis_wedstrijdteam_id
+    JOIN basisteam bth ON bth.basisteam_id = wth.basisteam_id
+    JOIN toernooi_ploeg tph ON tph.toernooi_ploeg_id = wth.toernooi_ploeg_id
+    JOIN ploeg pth ON pth.ploeg_id = tph.ploeg_id
+    JOIN wedstrijdteam wuit ON wuit.wedstrijdteam_id = w.uit_wedstrijdteam_id
+    JOIN basisteam buit ON buit.basisteam_id = wuit.basisteam_id
+    JOIN toernooi_ploeg tpuit ON tpuit.toernooi_ploeg_id = wuit.toernooi_ploeg_id
+    JOIN ploeg puit ON puit.ploeg_id = tpuit.ploeg_id
+    LEFT JOIN veld v ON v.veld_id = w.veld_id
+    WHERE w.editie_id = ?
+    ORDER BY v.naam, w.gepland_vanaf");
+$stmt->execute([$editie_id]);
+$wedstrijden = $stmt->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="nl">
@@ -142,7 +169,7 @@ $velden = $stmt->fetchAll();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="../Css/Stylesheet.css">
-    <title>Toernooien</title>
+    <title>Wedstrijden</title>
 
     <!-- Formulieren -->
     <style>
@@ -163,12 +190,9 @@ $velden = $stmt->fetchAll();
             margin: 0 !important;
         }
 
-        main form.rij-form input[type="number"] {
-            width: 90px !important;
-        }
-
-        main form.rij-form input[type="text"] {
-            width: 220px !important;
+        main form.rij-form input[type="datetime-local"] {
+            width: auto !important;
+            padding: 6px !important;
         }
 
         main form.rij-form select {
@@ -191,72 +215,40 @@ $velden = $stmt->fetchAll();
     <?php include('../Includes/Navigatie.php') ?>
 
     <main>
-        <h1>Toernooien</h1>
+        <h1>Wedstrijden</h1>
 
         <?php if ($melding != '') { ?>
             <p style="font-weight:bold;"><?= htmlspecialchars($melding) ?></p>
         <?php } ?>
 
-        <h2>Nieuw toernooi</h2>
-
-        <form class="rij-form" action="Toernooien.php" method="post">
-            <label for="toernooivorm_id">Vorm</label>
-            <select id="toernooivorm_id" name="toernooivorm_id" required>
-                <?php foreach ($vormen as $vorm) { ?>
-                    <option value="<?= $vorm['toernooivorm_id'] ?>">
-                        <?= htmlspecialchars($vorm['naam']) ?> (<?= $vorm['soort_ploeg'] ?>)
-                    </option>
-                <?php } ?>
-            </select>
-
-            <label for="per_team">Deelnemers per wedstrijdteam</label>
-            <input type="number" id="per_team" name="per_team" value="8" min="1" required>
-
-            <button type="submit" name="toernooi_maken">Aanmaken</button>
-        </form>
-
-        <h2>Nieuwe ploeg</h2>
-
-        <form class="rij-form" action="Toernooien.php" method="post">
-            <label for="naam">Naam</label>
-            <input type="text" id="naam" name="naam" required>
-
-            <select name="soort">
-                <option value="LAND">Land</option>
-                <option value="CLUB">Club</option>
-            </select>
-
-            <button type="submit" name="ploeg_maken">Toevoegen</button>
-        </form>
-
         <?php foreach ($toernooien as $toernooi) {
             $id = $toernooi['editie_toernooi_id'];
-            $lijst = $gekoppeld[$id] ?? [];
-
-            // Gebruikt
-            $gebruikt = [];
-            foreach ($lijst as $rij) {
-                $gebruikt[] = $rij['ploeg_id'];
-            }
+            $lijst = $teams[$id] ?? [];
+            $vrijePloegen = $ploegen[$id] ?? [];
+            $bezet = $gebruikt[$id] ?? [];
         ?>
-            <h2><?= htmlspecialchars($toernooi['naam']) ?> (<?= $toernooi['soort_ploeg'] ?>, <?= $toernooi['deelnemers_per_wedstrijdteam'] ?> per wedstrijdteam)</h2>
+            <h2><?= htmlspecialchars($toernooi['naam']) ?></h2>
 
             <table>
                 <thead>
                     <tr>
                         <th>Ploeg</th>
-                        <th>Loskoppelen</th>
+                        <th>Basisteam</th>
+                        <th>Spelers</th>
+                        <th>Verwijderen</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($lijst as $rij) { ?>
+                    <?php foreach ($lijst as $team) { ?>
                         <tr>
-                            <td><?= htmlspecialchars($rij['naam']) ?></td>
+                            <td><?= htmlspecialchars($team['ploeg']) ?></td>
+                            <td><?= htmlspecialchars($team['team']) ?></td>
+                            <td><?= $team['aantal'] ?></td>
                             <td>
-                                <form class="rij-form" action="Toernooien.php" method="post"
-                                    onsubmit="return confirm('Ploeg loskoppelen?');">
-                                    <input type="hidden" name="toernooi_ploeg_id" value="<?= $rij['toernooi_ploeg_id'] ?>">
-                                    <button type="submit" name="ploeg_ontkoppelen">Loskoppelen</button>
+                                <form class="rij-form" action="Wedstrijden.php" method="post"
+                                    onsubmit="return confirm('Team verwijderen?');">
+                                    <input type="hidden" name="wedstrijdteam_id" value="<?= $team['wedstrijdteam_id'] ?>">
+                                    <button type="submit" name="team_verwijderen">Verwijderen</button>
                                 </form>
                             </td>
                         </tr>
@@ -264,52 +256,103 @@ $velden = $stmt->fetchAll();
                 </tbody>
             </table>
 
-            <form class="rij-form" action="Toernooien.php" method="post">
-                <input type="hidden" name="editie_toernooi_id" value="<?= $id ?>">
-                <select name="ploeg_id" required>
-                    <?php foreach ($ploegen as $ploeg) {
-                        if ($ploeg['soort'] != $toernooi['soort_ploeg'] || in_array($ploeg['ploeg_id'], $gebruikt)) {
-                            continue;
-                        }
-                    ?>
-                        <option value="<?= $ploeg['ploeg_id'] ?>"><?= htmlspecialchars($ploeg['naam']) ?></option>
-                    <?php } ?>
-                </select>
-                <button type="submit" name="ploeg_koppelen">Ploeg koppelen</button>
-            </form>
+            <?php if (count($vrijePloegen) > 0) { ?>
+                <form class="rij-form" action="Wedstrijden.php" method="post">
+                    <input type="hidden" name="editie_toernooi_id" value="<?= $id ?>">
+
+                    <label>Basisteam</label>
+                    <select name="basisteam_id" required>
+                        <?php foreach ($basisteams as $b) {
+                            if (in_array($b['basisteam_id'], $bezet)) {
+                                continue;
+                            }
+                        ?>
+                            <option value="<?= $b['basisteam_id'] ?>">
+                                <?= htmlspecialchars($b['naam']) ?> (<?= $b['aantal'] ?>)
+                            </option>
+                        <?php } ?>
+                    </select>
+
+                    <label>wordt</label>
+                    <select name="toernooi_ploeg_id" required>
+                        <?php foreach ($vrijePloegen as $p) { ?>
+                            <option value="<?= $p['toernooi_ploeg_id'] ?>"><?= htmlspecialchars($p['naam']) ?></option>
+                        <?php } ?>
+                    </select>
+
+                    <button type="submit" name="team_maken">Koppelen</button>
+                </form>
+            <?php } ?>
+
+            <?php if (count($lijst) >= 2) { ?>
+                <form class="rij-form" action="Wedstrijden.php" method="post">
+                    <input type="hidden" name="editie_toernooi_id" value="<?= $id ?>">
+
+                    <label>Wedstrijd</label>
+                    <select name="thuis" required>
+                        <?php foreach ($lijst as $team) { ?>
+                            <option value="<?= $team['wedstrijdteam_id'] ?>"><?= htmlspecialchars($team['ploeg']) ?></option>
+                        <?php } ?>
+                    </select>
+
+                    <label>tegen</label>
+                    <select name="uit" required>
+                        <?php foreach ($lijst as $team) { ?>
+                            <option value="<?= $team['wedstrijdteam_id'] ?>"><?= htmlspecialchars($team['ploeg']) ?></option>
+                        <?php } ?>
+                    </select>
+
+                    <label>op</label>
+                    <select name="veld_id">
+                        <option value="">Geen veld</option>
+                        <?php foreach ($velden as $veld) { ?>
+                            <option value="<?= $veld['veld_id'] ?>"><?= htmlspecialchars($veld['naam']) ?></option>
+                        <?php } ?>
+                    </select>
+
+                    <input type="datetime-local" name="tijd">
+
+                    <button type="submit" name="wedstrijd_maken">Plannen</button>
+                </form>
+            <?php } ?>
         <?php } ?>
 
-        <h2>Velden</h2>
+        <h2>Planning per veld</h2>
 
         <table>
             <thead>
                 <tr>
                     <th>Veld</th>
+                    <th>Tijd</th>
+                    <th>Toernooi</th>
+                    <th>Thuis</th>
+                    <th>Uit</th>
+                    <th>Score</th>
+                    <th>Status</th>
                     <th>Verwijderen</th>
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($velden as $veld) { ?>
+                <?php foreach ($wedstrijden as $w) { ?>
                     <tr>
-                        <td><?= htmlspecialchars($veld['naam']) ?></td>
+                        <td><?= htmlspecialchars($w['veld'] ?? '-') ?></td>
+                        <td><?= $w['gepland_vanaf'] ? date('d-m H:i', strtotime($w['gepland_vanaf'])) : '-' ?></td>
+                        <td><?= htmlspecialchars($w['toernooi']) ?></td>
+                        <td><?= htmlspecialchars($w['thuis']) ?></td>
+                        <td><?= htmlspecialchars($w['uit']) ?></td>
+                        <td><?= $w['score_thuis'] !== null ? $w['score_thuis'] . ' - ' . $w['score_uit'] : '-' ?></td>
+                        <td><?= $w['status'] ?></td>
                         <td>
-                            <form class="rij-form" action="Toernooien.php" method="post"
-                                onsubmit="return confirm('Veld verwijderen?');">
-                                <input type="hidden" name="veld_id" value="<?= $veld['veld_id'] ?>">
-                                <button type="submit" name="veld_verwijderen">Verwijderen</button>
+                            <form class="rij-form" action="Wedstrijden.php" method="post"
+                                onsubmit="return confirm('Wedstrijd verwijderen?');">
+                                <input type="hidden" name="wedstrijd_id" value="<?= $w['wedstrijd_id'] ?>">
+                                <button type="submit" name="wedstrijd_verwijderen">Verwijderen</button>
                             </form>
                         </td>
                     </tr>
                 <?php } ?>
             </tbody>
         </table>
-
-        <form class="rij-form" action="Toernooien.php" method="post">
-            <label for="veld_naam">Nieuw veld</label>
-            <input type="text" id="veld_naam" name="veld_naam" placeholder="Veld 1" required>
-            <button type="submit" name="veld_maken">Toevoegen</button>
-        </form>
     </main>
-
 </body>
 </html>
