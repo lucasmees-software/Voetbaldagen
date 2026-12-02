@@ -138,10 +138,8 @@ $actieUrl = $base . 'scripts/AccountActie.php';
                 <a href="#" onclick="accountSluit('registreerModal'); accountOpen('loginModal'); return false;">Inloggen</a>
             </p>
         </div>
-    </div> 
-
+    </div>
 <?php endif; ?>
-
 <script>
     // account-schermpjes openen en sluiten
     function accountOpen(id) {

@@ -285,10 +285,8 @@ foreach ($stmt->fetchAll() as $rij) {
                                     echo '-';
                                 } ?>
                             </td>
-
                             <td><?= htmlspecialchars($w['uit']) ?></td>
                             <td><?= $status ?></td>
-
                             <td>
                                 <?php
                                 if ($status == 'GEPLAND') {
@@ -319,6 +317,5 @@ foreach ($stmt->fetchAll() as $rij) {
             </table>
         <?php } ?>
     </main>
-
 </body>
 </html>
