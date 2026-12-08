@@ -8,6 +8,65 @@ $melding = '';
 $editie = $pdo->query("SELECT editie_id FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
 $editie_id = $editie['editie_id'];
 
+// Automatisch
+if (isset($_POST['auto_koppelen'])) {
+    $toernooi_id = (int) $_POST['editie_toernooi_id'];
+
+    // Ploegen
+    $stmt = $pdo->prepare("SELECT tp.toernooi_ploeg_id
+        FROM toernooi_ploeg tp
+        JOIN editie_toernooi et ON et.editie_toernooi_id = tp.editie_toernooi_id
+        WHERE tp.editie_toernooi_id = ? AND et.editie_id = ?
+        AND tp.toernooi_ploeg_id NOT IN (SELECT toernooi_ploeg_id FROM wedstrijdteam WHERE editie_id = ?)");
+    $stmt->execute([$toernooi_id, $editie_id, $editie_id]);
+    $vrijePloegIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    // Basisteams
+    $stmt = $pdo->prepare("SELECT b.basisteam_id
+        FROM basisteam b
+        JOIN basisteam_deelnemer bd ON bd.basisteam_id = b.basisteam_id
+        WHERE b.editie_id = ?
+        AND b.basisteam_id NOT IN (SELECT basisteam_id FROM wedstrijdteam WHERE editie_id = ? AND editie_toernooi_id = ?)
+        GROUP BY b.basisteam_id
+        ORDER BY b.basisteam_id");
+    $stmt->execute([$editie_id, $editie_id, $toernooi_id]);
+    $vrijeTeamIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    if (count($vrijePloegIds) == 0) {
+        $melding = 'Geen vrije ploegen. Koppel ploegen op de pagina Toernooien.';
+    } elseif (count($vrijeTeamIds) == 0) {
+        $melding = 'Geen basisteams met spelers. Deel eerst in op de pagina Indelen.';
+    } else {
+        // Willekeurig
+        shuffle($vrijePloegIds);
+        $aantal = min(count($vrijePloegIds), count($vrijeTeamIds));
+
+        try {
+            $pdo->beginTransaction();
+
+            for ($i = 0; $i < $aantal; $i++) {
+                // Team
+                $stmt = $pdo->prepare("INSERT INTO wedstrijdteam (editie_id, editie_toernooi_id, toernooi_ploeg_id, basisteam_id)
+                                       VALUES (?, ?, ?, ?)");
+                $stmt->execute([$editie_id, $toernooi_id, $vrijePloegIds[$i], $vrijeTeamIds[$i]]);
+                $wedstrijdteam_id = $pdo->lastInsertId();
+
+                // Spelers
+                $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, editie_toernooi_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
+                                       SELECT editie_id, ?, basisteam_id, inschrijving_id, ?
+                                       FROM basisteam_deelnemer WHERE editie_id = ? AND basisteam_id = ?");
+                $stmt->execute([$toernooi_id, $wedstrijdteam_id, $editie_id, $vrijeTeamIds[$i]]);
+            }
+
+            $pdo->commit();
+            $melding = $aantal . ' teams gekoppeld.';
+        } catch (PDOException $e) {
+            $pdo->rollBack();
+            $melding = 'Koppelen mislukt: ' . $e->getMessage();
+        }
+    }
+}
+
 // Genereren
 if (isset($_POST['genereren'])) {
     $toernooi_id = (int) $_POST['editie_toernooi_id'];
@@ -124,19 +183,21 @@ if (isset($_POST['wissen'])) {
 
 // Team
 if (isset($_POST['team_maken'])) {
+    $toernooi_id = (int) $_POST['editie_toernooi_id'];
+
     try {
         $pdo->beginTransaction();
 
         $stmt = $pdo->prepare("INSERT INTO wedstrijdteam (editie_id, editie_toernooi_id, toernooi_ploeg_id, basisteam_id)
                                VALUES (?, ?, ?, ?)");
-        $stmt->execute([$editie_id, $_POST['editie_toernooi_id'], $_POST['toernooi_ploeg_id'], $_POST['basisteam_id']]);
+        $stmt->execute([$editie_id, $toernooi_id, $_POST['toernooi_ploeg_id'], $_POST['basisteam_id']]);
         $wedstrijdteam_id = $pdo->lastInsertId();
 
         // Spelers
-        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
-                               SELECT editie_id, basisteam_id, inschrijving_id, ?
+        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, editie_toernooi_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
+                               SELECT editie_id, ?, basisteam_id, inschrijving_id, ?
                                FROM basisteam_deelnemer WHERE editie_id = ? AND basisteam_id = ?");
-        $stmt->execute([$wedstrijdteam_id, $editie_id, $_POST['basisteam_id']]);
+        $stmt->execute([$toernooi_id, $wedstrijdteam_id, $editie_id, $_POST['basisteam_id']]);
 
         $pdo->commit();
         $melding = 'Team gekoppeld.';
@@ -410,6 +471,14 @@ foreach ($toernooien as $toernooi) {
             $lijst = $teams[$id] ?? [];
             $vrijePloegen = $ploegen[$id] ?? [];
             $bezet = $gebruikt[$id] ?? [];
+
+            // Vrije basisteams
+            $vrijeTeams = 0;
+            foreach ($basisteams as $b) {
+                if ($b['aantal'] > 0 && !in_array($b['basisteam_id'], $bezet)) {
+                    $vrijeTeams++;
+                }
+            }
         ?>
             <h2><?= htmlspecialchars($toernooi['naam']) ?></h2>
 
@@ -418,6 +487,15 @@ foreach ($toernooien as $toernooi) {
                     Aan dit toernooi zijn nog geen ploegen gekoppeld. Doe dat op de pagina
                     <a href="Toernooien.php">Toernooien</a>.
                 </p>
+            <?php } ?>
+
+            <?php if (count($vrijePloegen) > 0 && $vrijeTeams > 0) { ?>
+                <form class="rij-form" action="Wedstrijden.php" method="post"
+                    onsubmit="return confirm('Basisteams willekeurig aan de vrije ploegen koppelen?');">
+                    <input type="hidden" name="editie_toernooi_id" value="<?= $id ?>">
+                    <button type="submit" name="auto_koppelen">Automatisch koppelen</button>
+                    <span><?= $vrijeTeams ?> basisteams, <?= count($vrijePloegen) ?> vrije ploegen</span>
+                </form>
             <?php } ?>
 
             <table>
@@ -549,5 +627,6 @@ foreach ($toernooien as $toernooi) {
             </tbody>
         </table>
     </main>
+
 </body>
 </html>
