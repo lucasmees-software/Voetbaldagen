@@ -128,13 +128,13 @@ $actieUrl = $base . 'scripts/AccountActie.php';
                 <input type="password" name="wachtwoord" minlength="8" required>
 
                 <label>Wachtwoord herhalen</label>
-                <input type="password" name="wachtwoord2" minlength="8" required>
+                 <input type="password" name="wachtwoord2" minlength="8" required>
 
                 <button type="submit">Registreren</button>
                 <button type="button" onclick="accountSluit('registreerModal')">Annuleren</button>
             </form>
 
-            <p class="wissel">Al een account?
+            <p class="wissel">Al een account? 
                 <a href="#" onclick="accountSluit('registreerModal'); accountOpen('loginModal'); return false;">Inloggen</a>
             </p>
         </div>
