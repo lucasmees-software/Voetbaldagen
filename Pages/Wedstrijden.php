@@ -574,13 +574,13 @@ foreach ($toernooien as $toernooi) {
                             <option value="<?= $team['wedstrijdteam_id'] ?>"><?= htmlspecialchars($team['ploeg']) ?></option>
                         <?php } ?>
                     </select>
-
+    
                     <label>op</label>
                     <select name="veld_id">
                         <option value="">Geen veld</option>
                         <?php foreach ($velden as $veld) { ?>
                             <option value="<?= $veld['veld_id'] ?>"><?= htmlspecialchars($veld['naam']) ?></option>
-                        <?php } ?>
+                        <?php } ?>  
                     </select>
 
                     <input type="datetime-local" name="tijd">
@@ -627,6 +627,5 @@ foreach ($toernooien as $toernooi) {
             </tbody>
         </table>
     </main>
-
 </body>
 </html>

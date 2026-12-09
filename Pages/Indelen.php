@@ -10,7 +10,7 @@ $editie_id = $editie['editie_id'];
 
 // Indelen
 if (isset($_POST['indelen'])) {
-    $aantalTeams = max(1, (int) $_POST['aantal_teams']);
+    $aantalTeams = (int) $_POST['aantal_teams'];
 
     // Ingeschreven
     $stmt = $pdo->prepare("SELECT i.inschrijving_id, i.keeper_voorkeur
@@ -20,73 +20,64 @@ if (isset($_POST['indelen'])) {
         AND i.inschrijving_id NOT IN (SELECT inschrijving_id FROM basisteam_deelnemer WHERE editie_id = ?)
         ORDER BY d.geboortedatum");
     $stmt->execute([$editie_id, $editie_id]);
-    $rijen = $stmt->fetchAll();
+    $mensen = $stmt->fetchAll();
 
-    if (count($rijen) == 0) {
+    if (count($mensen) == 0) {
         $melding = 'Niemand om in te delen.';
     } else {
-        // Maximum
-        $aantal = count($rijen);
-        $aantalTeams = min($aantalTeams, $aantal);
+        // Aantallen
+        $aantal = count($mensen);
+        if ($aantalTeams < 1) {
+            $aantalTeams = 1;
+        }
+        if ($aantalTeams > $aantal) {
+            $aantalTeams = $aantal;
+        }
+        $perTeam = ceil($aantal / $aantalTeams);
 
         // Splitsen
         $keepers = [];
         $overig = [];
-        foreach ($rijen as $r) {
-            if ($r['keeper_voorkeur'] == 1) {
-                $keepers[] = $r['inschrijving_id'];
+        foreach ($mensen as $mens) {
+            if ($mens['keeper_voorkeur'] == 1) {
+                $keepers[] = $mens['inschrijving_id'];
             } else {
-                $overig[] = $r['inschrijving_id'];
+                $overig[] = $mens['inschrijving_id'];
             }
         }
 
-        // Grootte
-        $basis = intdiv($aantal, $aantalTeams);
-        $rest = $aantal % $aantalTeams;
-        $grootte = [];
+        // Leeg
         $indeling = [];
-        for ($t = 0; $t < $aantalTeams; $t++) {
-            $grootte[$t] = $basis + ($t < $rest ? 1 : 0);
-            $indeling[$t] = [];
+        for ($i = 0; $i < $aantalTeams; $i++) {
+            $indeling[$i] = [];
         }
 
         // Keepers
-        $aantalKeepers = count($keepers);
-        foreach ($keepers as $j => $id) {
-            $t = intdiv($j * $aantalTeams, $aantalKeepers);
-            while (count($indeling[$t]) >= $grootte[$t]) {
-                $t = ($t + 1) % $aantalTeams;
-            }
+        $t = 0;
+        foreach ($keepers as $id) {
             $indeling[$t][] = $id;
+            $t++;
+            if ($t == $aantalTeams) {
+                $t = 0;
+            }
         }
 
         // Overige
         $t = 0;
         foreach ($overig as $id) {
-            while (count($indeling[$t]) >= $grootte[$t]) {
+            while (count($indeling[$t]) >= $perTeam) {
                 $t++;
             }
             $indeling[$t][] = $id;
         }
 
-        // Bestaande
-        $stmt = $pdo->prepare("SELECT b.basisteam_id, b.naam, COUNT(bd.inschrijving_id) AS aantal
-            FROM basisteam b
-            LEFT JOIN basisteam_deelnemer bd ON bd.basisteam_id = b.basisteam_id
-            WHERE b.editie_id = ?
-            GROUP BY b.basisteam_id, b.naam
-            ORDER BY aantal, b.basisteam_id");
+        // Bestaand
+        $stmt = $pdo->prepare("SELECT basisteam_id, naam FROM basisteam WHERE editie_id = ? ORDER BY basisteam_id");
         $stmt->execute([$editie_id]);
         $bestaand = $stmt->fetchAll();
-
-        // Namen
-        $namen = [];
-        foreach ($bestaand as $b) {
-            $namen[] = $b['naam'];
-        }
+        $namen = array_column($bestaand, 'naam');
         $nummer = count($bestaand);
 
-        // Opslaan
         try {
             $pdo->beginTransaction();
 
@@ -107,6 +98,7 @@ if (isset($_POST['indelen'])) {
                     $basisteam_id = $pdo->lastInsertId();
                 }
 
+                // Opslaan
                 foreach ($ids as $id) {
                     $stmt = $pdo->prepare("INSERT INTO basisteam_deelnemer (editie_id, basisteam_id, inschrijving_id) VALUES (?, ?, ?)");
                     $stmt->execute([$editie_id, $basisteam_id, $id]);
@@ -117,23 +109,50 @@ if (isset($_POST['indelen'])) {
             $melding = 'Ingedeeld.';
         } catch (PDOException $e) {
             $pdo->rollBack();
-            $melding = 'Indelen mislukt.';
+            $melding = 'Indelen mislukt: ' . $e->getMessage();
         }
     }
 }
 
 // Verplaatsen
 if (isset($_POST['verplaats'])) {
-    $stmt = $pdo->prepare("UPDATE basisteam_deelnemer SET basisteam_id = ? WHERE editie_id = ? AND inschrijving_id = ?");
-    $stmt->execute([$_POST['basisteam_id'], $editie_id, $_POST['inschrijving_id']]);
-    $melding = 'Verplaatst.';
+    $nieuw = (int) $_POST['basisteam_id'];
+    $inschrijving = (int) $_POST['inschrijving_id'];
+
+    try {
+        $pdo->beginTransaction();
+
+        // Loskoppelen
+        $stmt = $pdo->prepare("DELETE FROM wedstrijdteam_deelnemer WHERE editie_id = ? AND inschrijving_id = ?");
+        $stmt->execute([$editie_id, $inschrijving]);
+
+        // Verplaatsen
+        $stmt = $pdo->prepare("UPDATE basisteam_deelnemer SET basisteam_id = ? WHERE editie_id = ? AND inschrijving_id = ?");
+        $stmt->execute([$nieuw, $editie_id, $inschrijving]);
+
+        // Terugzetten
+        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, editie_toernooi_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
+            SELECT editie_id, editie_toernooi_id, basisteam_id, ?, wedstrijdteam_id
+            FROM wedstrijdteam WHERE editie_id = ? AND basisteam_id = ?");
+        $stmt->execute([$inschrijving, $editie_id, $nieuw]);
+
+        $pdo->commit();
+        $melding = 'Verplaatst.';
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        $melding = 'Verplaatsen mislukt: ' . $e->getMessage();
+    }
 }
 
 // Wissen
 if (isset($_POST['wissen'])) {
-    $stmt = $pdo->prepare("DELETE FROM basisteam_deelnemer WHERE editie_id = ?");
-    $stmt->execute([$editie_id]);
-    $melding = 'Indeling gewist.';
+    try {
+        $stmt = $pdo->prepare("DELETE FROM basisteam_deelnemer WHERE editie_id = ?");
+        $stmt->execute([$editie_id]);
+        $melding = 'Indeling gewist.';
+    } catch (PDOException $e) {
+        $melding = 'Niet mogelijk, de teams zitten al in een toernooi.';
+    }
 }
 
 // Teams
@@ -168,48 +187,63 @@ $standaard = count($teams) > 0 ? count($teams) : 16;
     <link rel="stylesheet" href="../Css/Stylesheet.css">
     <title>Teams indelen</title>
 
-    <!-- Formulieren -->
     <style>
-        main form.rij-form {
-            display: flex !important;
-            flex-direction: row !important;
-            align-items: center !important;
-            flex-wrap: wrap !important;
-            gap: 10px !important;
-            width: auto !important;
-            max-width: none !important;
-            margin: 14px 0 0 0 !important;
+        .teams {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 20px;
         }
 
-        main form.rij-form label,
-        main form.rij-form input,
-        main form.rij-form select {
-            margin: 0 !important;
+        .team {
+            background: white;
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            padding: 10px;
+            width: 220px;
+            min-height: 120px;
         }
 
-        main form.rij-form input[type="number"] {
-            width: 90px !important;
+        .team h2 {
+            font-size: 16px;
+            margin: 0 0 10px 0;
         }
 
-        main form.rij-form select {
-            width: auto !important;
-            padding: 6px !important;
+        .speler {
+            background: #eee;
+            border-radius: 4px;
+            padding: 6px;
+            margin-bottom: 5px;
+            font-size: 14px;
+            cursor: grab;
         }
 
-        main form.rij-form button {
-            padding: 8px 14px !important;
-            font-size: 11px !important;
+        .keeper {
+            background: #ffe9a8;
         }
 
-        main table form.rij-form {
-            margin: 0 !important;
-        }
-
-        main table form.rij-form select {
-            padding: 4px !important;
-            font-size: 12px;
+        .over {
+            border-color: green;
+            background: #eaffea;
         }
     </style>
+
+    <script>
+        var gepakt = 0;
+
+        // Pakken
+        function pak(id) {
+            gepakt = id;
+        }
+
+        // Loslaten
+        function laatLos(event, teamId) {
+            event.preventDefault();
+            document.getElementById('inschrijving_id').value = gepakt;
+            document.getElementById('basisteam_id').value = teamId;
+            document.getElementById('verplaatsForm').submit();
+        }
+    </script>
 </head>
 
 <body>
@@ -219,73 +253,56 @@ $standaard = count($teams) > 0 ? count($teams) : 16;
         <h1>Teams indelen</h1>
 
         <?php if ($melding != '') { ?>
-            <p style="font-weight:bold;"><?= htmlspecialchars($melding) ?></p>
+            <p><b><?= htmlspecialchars($melding) ?></b></p>
         <?php } ?>
 
-        <form class="rij-form" action="Indelen.php" method="post">
+        <form action="Indelen.php" method="post">
             <label for="aantal_teams">Aantal teams</label>
-            <input type="number" id="aantal_teams" name="aantal_teams" value="<?= $standaard ?>" min="1" required>
+            <input type="number" id="aantal_teams" name="aantal_teams" value="<?= $standaard ?>" min="1">
             <button type="submit" name="indelen">Indelen</button>
         </form>
 
         <?php if (count($leden) > 0) { ?>
-            <form class="rij-form" action="Indelen.php" method="post"
-                onsubmit="return confirm('Alle deelnemers uit hun team halen?');">
+            <form action="Indelen.php" method="post" onsubmit="return confirm('Indeling wissen?');">
                 <button type="submit" name="wissen">Indeling wissen</button>
             </form>
         <?php } ?>
 
-        <?php foreach ($teams as $team) {
-            $teamLeden = $leden[$team['basisteam_id']] ?? [];
+        <!-- Slepen -->
+        <form id="verplaatsForm" action="Indelen.php" method="post" style="display:none">
+            <input type="hidden" name="verplaats" value="1">
+            <input type="hidden" name="inschrijving_id" id="inschrijving_id">
+            <input type="hidden" name="basisteam_id" id="basisteam_id">
+        </form>
 
-            // Leeg
-            if (count($teamLeden) == 0) {
-                continue;
-            }
+        <p>Sleep een deelnemer naar een ander team.</p>
 
-            $aantalKeepers = 0;
-            foreach ($teamLeden as $lid) {
-                if ($lid['keeper_voorkeur'] == 1) {
-                    $aantalKeepers++;
-                }
-            }
-        ?>
-            <h2><?= htmlspecialchars($team['naam']) ?> (<?= count($teamLeden) ?> deelnemers, <?= $aantalKeepers ?> keepers)</h2>
+        <div class="teams">
+            <?php foreach ($teams as $team) {
+                $teamLeden = $leden[$team['basisteam_id']] ?? [];
+            ?>
+                <div class="team"
+                    ondragover="event.preventDefault(); this.classList.add('over');"
+                    ondragleave="this.classList.remove('over');"
+                    ondrop="laatLos(event, <?= $team['basisteam_id'] ?>)">
 
-            <table>
-                <thead>
-                    <tr>
-                        <th>Naam</th>
-                        <th>Geboortedatum</th>
-                        <th>Keeper</th>
-                        <th>Verplaatsen</th>
-                    </tr>
-                </thead>
-                <tbody>
+                    <h2><?= htmlspecialchars($team['naam']) ?> (<?= count($teamLeden) ?>)</h2>
+
                     <?php foreach ($teamLeden as $lid) { ?>
-                        <tr>
-                            <td><?= htmlspecialchars(trim($lid['roepnaam'] . ' ' . $lid['voorvoegsel'] . ' ' . $lid['achternaam'])) ?></td>
-                            <td><?= date('d-m-Y', strtotime($lid['geboortedatum'])) ?></td>
-                            <td><?= $lid['keeper_voorkeur'] == 1 ? 'Ja' : '' ?></td>
-                            <td>
-                                <form class="rij-form" action="Indelen.php" method="post">
-                                    <input type="hidden" name="inschrijving_id" value="<?= $lid['inschrijving_id'] ?>">
-                                    <select name="basisteam_id">
-                                        <?php foreach ($teams as $optie) { ?>
-                                            <option value="<?= $optie['basisteam_id'] ?>"
-                                                <?= $optie['basisteam_id'] == $team['basisteam_id'] ? 'selected' : '' ?>>
-                                                <?= htmlspecialchars($optie['naam']) ?>
-                                            </option>
-                                        <?php } ?>
-                                    </select>
-                                    <button type="submit" name="verplaats">Verplaats</button>
-                                </form>
-                            </td>
-                        </tr>
+                        <div class="speler <?= $lid['keeper_voorkeur'] == 1 ? 'keeper' : '' ?>"
+                            draggable="true"
+                            ondragstart="pak(<?= $lid['inschrijving_id'] ?>)">
+                            <?= htmlspecialchars(trim($lid['roepnaam'] . ' ' . $lid['voorvoegsel'] . ' ' . $lid['achternaam'])) ?>
+                            <?= $lid['keeper_voorkeur'] == 1 ? '(keeper)' : '' ?>
+                            <br>
+                            <small><?= date('d-m-Y', strtotime($lid['geboortedatum'])) ?></small>
+                        </div>
                     <?php } ?>
-                </tbody>
-            </table>
-        <?php } ?>
+                </div>
+            <?php } ?>
+        </div>
     </main>
+
 </body>
+
 </html>
