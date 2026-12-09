@@ -4,36 +4,63 @@ require_once '../Database/Connection.php';
 
 $melding = '';
 
+// Minimum
+$minPerTeam = 2;
+
 // Editie
 $editie = $pdo->query("SELECT editie_id FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
 $editie_id = $editie['editie_id'];
 
+// Totaal
+$stmt = $pdo->prepare("SELECT COUNT(*) FROM inschrijving WHERE editie_id = ? AND status = 'INGESCHREVEN'");
+$stmt->execute([$editie_id]);
+$totaal = $stmt->fetchColumn();
+
+// Maximum
+$maxTeams = max(1, intdiv($totaal, $minPerTeam));
+
 // Indelen
 if (isset($_POST['indelen'])) {
     $aantalTeams = (int) $_POST['aantal_teams'];
+    $extra = '';
 
     // Ingeschreven
     $stmt = $pdo->prepare("SELECT i.inschrijving_id, i.keeper_voorkeur
         FROM inschrijving i
         JOIN deelnemer d ON d.deelnemer_id = i.deelnemer_id
         WHERE i.editie_id = ? AND i.status = 'INGESCHREVEN'
-        AND i.inschrijving_id NOT IN (SELECT inschrijving_id FROM basisteam_deelnemer WHERE editie_id = ?)
         ORDER BY d.geboortedatum");
-    $stmt->execute([$editie_id, $editie_id]);
+    $stmt->execute([$editie_id]);
     $mensen = $stmt->fetchAll();
 
     if (count($mensen) == 0) {
         $melding = 'Niemand om in te delen.';
     } else {
-        // Aantallen
         $aantal = count($mensen);
+
+        // Minimaal
         if ($aantalTeams < 1) {
             $aantalTeams = 1;
         }
-        if ($aantalTeams > $aantal) {
-            $aantalTeams = $aantal;
+
+        // Te veel
+        if ($aantalTeams > $maxTeams) {
+            $extra = ' Je vroeg ' . $aantalTeams . ' teams, maar met ' . $aantal . ' deelnemers kan dat niet (minimaal ' . $minPerTeam . ' per team).';
+            $aantalTeams = $maxTeams;
         }
-        $perTeam = ceil($aantal / $aantalTeams);
+
+        // Groottes
+        $basis = intdiv($aantal, $aantalTeams);
+        $rest = $aantal % $aantalTeams;
+        $grootte = [];
+        $indeling = [];
+        for ($i = 0; $i < $aantalTeams; $i++) {
+            $grootte[$i] = $basis;
+            if ($i < $rest) {
+                $grootte[$i]++;
+            }
+            $indeling[$i] = [];
+        }
 
         // Splitsen
         $keepers = [];
@@ -44,12 +71,6 @@ if (isset($_POST['indelen'])) {
             } else {
                 $overig[] = $mens['inschrijving_id'];
             }
-        }
-
-        // Leeg
-        $indeling = [];
-        for ($i = 0; $i < $aantalTeams; $i++) {
-            $indeling[$i] = [];
         }
 
         // Keepers
@@ -65,7 +86,7 @@ if (isset($_POST['indelen'])) {
         // Overige
         $t = 0;
         foreach ($overig as $id) {
-            while (count($indeling[$t]) >= $perTeam) {
+            while (count($indeling[$t]) >= $grootte[$t]) {
                 $t++;
             }
             $indeling[$t][] = $id;
@@ -80,6 +101,13 @@ if (isset($_POST['indelen'])) {
 
         try {
             $pdo->beginTransaction();
+
+            // Leegmaken
+            $stmt = $pdo->prepare("DELETE FROM wedstrijdteam_deelnemer WHERE editie_id = ?");
+            $stmt->execute([$editie_id]);
+
+            $stmt = $pdo->prepare("DELETE FROM basisteam_deelnemer WHERE editie_id = ?");
+            $stmt->execute([$editie_id]);
 
             foreach ($indeling as $t => $ids) {
                 if (isset($bestaand[$t])) {
@@ -105,8 +133,23 @@ if (isset($_POST['indelen'])) {
                 }
             }
 
+            // Overbodig
+            for ($t = $aantalTeams; $t < count($bestaand); $t++) {
+                $stmt = $pdo->prepare("DELETE FROM basisteam WHERE basisteam_id = ?
+                    AND basisteam_id NOT IN (SELECT basisteam_id FROM wedstrijdteam WHERE editie_id = ?)");
+                $stmt->execute([$bestaand[$t]['basisteam_id'], $editie_id]);
+            }
+
+            // Toernooi
+            $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, editie_toernooi_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
+                SELECT bd.editie_id, wt.editie_toernooi_id, bd.basisteam_id, bd.inschrijving_id, wt.wedstrijdteam_id
+                FROM basisteam_deelnemer bd
+                JOIN wedstrijdteam wt ON wt.basisteam_id = bd.basisteam_id AND wt.editie_id = bd.editie_id
+                WHERE bd.editie_id = ?");
+            $stmt->execute([$editie_id]);
+
             $pdo->commit();
-            $melding = 'Ingedeeld.';
+            $melding = 'Ingedeeld in ' . $aantalTeams . ' teams.' . $extra;
         } catch (PDOException $e) {
             $pdo->rollBack();
             $melding = 'Indelen mislukt: ' . $e->getMessage();
@@ -147,11 +190,19 @@ if (isset($_POST['verplaats'])) {
 // Wissen
 if (isset($_POST['wissen'])) {
     try {
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare("DELETE FROM wedstrijdteam_deelnemer WHERE editie_id = ?");
+        $stmt->execute([$editie_id]);
+
         $stmt = $pdo->prepare("DELETE FROM basisteam_deelnemer WHERE editie_id = ?");
         $stmt->execute([$editie_id]);
+
+        $pdo->commit();
         $melding = 'Indeling gewist.';
     } catch (PDOException $e) {
-        $melding = 'Niet mogelijk, de teams zitten al in een toernooi.';
+        $pdo->rollBack();
+        $melding = 'Wissen mislukt: ' . $e->getMessage();
     }
 }
 
@@ -256,10 +307,13 @@ $standaard = count($teams) > 0 ? count($teams) : 16;
             <p><b><?= htmlspecialchars($melding) ?></b></p>
         <?php } ?>
 
-        <form action="Indelen.php" method="post">
+        <form action="Indelen.php" method="post"
+            onsubmit="return confirm('Alles opnieuw indelen? Verplaatsingen gaan verloren.');">
             <label for="aantal_teams">Aantal teams</label>
             <input type="number" id="aantal_teams" name="aantal_teams" value="<?= $standaard ?>" min="1">
-            <button type="submit" name="indelen">Indelen</button>
+            <small>Maximaal <?= $maxTeams ?> teams mogelijk met <?= $totaal ?> deelnemers (minimaal <?= $minPerTeam ?> per team).</small>
+            <br>
+            <button type="submit" name="indelen">Opnieuw indelen</button>
         </form>
 
         <?php if (count($leden) > 0) { ?>
