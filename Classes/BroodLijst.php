@@ -1,304 +1,367 @@
 <?php
-// Moment
-class BroodMoment
-{
-    public $sleutel;
-    public $naam;
 
-    // Start
-    public function __construct($sleutel, $naam)
+class BroodWeekBestelling
+{
+    public $id;
+    public $naam;
+    public $weekStart;
+    public $dag;
+    public $broodje1;
+    public $broodje2;
+    public $krentenbol;
+    public $vrijdagKeuze;
+
+    public function __construct($id, $naam, $weekStart, $dag, $broodje1 = '', $broodje2 = '', $krentenbol = false, $vrijdagKeuze = null)
     {
-        $this->sleutel = $sleutel;
-        $this->naam = $naam;
+        $this->id = $id !== null ? (int) $id : null;
+        $this->naam = trim((string) $naam);
+        $this->weekStart = (string) $weekStart;
+        $this->dag = (string) $dag;
+        $this->broodje1 = $broodje1 !== null ? (string) $broodje1 : '';
+        $this->broodje2 = $broodje2 !== null ? (string) $broodje2 : '';
+        $this->krentenbol = (bool) $krentenbol;
+        $this->vrijdagKeuze = ($vrijdagKeuze !== null && $vrijdagKeuze !== '') ? (string) $vrijdagKeuze : null;
     }
 
-    // Vrijdag
     public function isVrijdag()
     {
-        return $this->sleutel == 'vrijdag';
+        return $this->dag === 'vrijdag';
+    }
+}
+
+class BroodLijst
+{
+    public $dagen = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag'];
+    public $broodjes = ['hagelslag', 'kaas', 'vlees'];
+    public $vrijdagKeuzes = ['kroket', 'frikandel'];
+
+    private $pdo;
+
+    public function __construct(PDO $pdo)
+    {
+        $this->pdo = $pdo;
     }
 
-    // Alle
-    public static function alle()
+    public static function maandagVanWeek($datumOfWeekStart = null)
     {
+        if ($datumOfWeekStart === null || $datumOfWeekStart === '') {
+            $dt = new DateTimeImmutable('today');
+        } else {
+            $dt = new DateTimeImmutable((string) $datumOfWeekStart);
+        }
+
+        $dagVanDeWeek = (int) $dt->format('N');
+        if ($dagVanDeWeek > 1) {
+            $dt = $dt->modify('-' . ($dagVanDeWeek - 1) . ' days');
+        }
+
+        return $dt->format('Y-m-d');
+    }
+
+    public function weken()
+    {
+        $stmt = $this->pdo->query("SELECT DISTINCT week_start FROM broodjes_week_bestellingen ORDER BY week_start DESC");
+        $weken = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+
+        $huidigeMaandag = self::maandagVanWeek();
+        if (!in_array($huidigeMaandag, $weken, true)) {
+            array_unshift($weken, $huidigeMaandag);
+        }
+
+        return array_values(array_unique($weken));
+    }
+
+    public function teams()
+    {
+        try {
+            $stmt = $this->pdo->query("SELECT basisteam_id, naam, editie_id FROM basisteam ORDER BY naam ASC, basisteam_id ASC");
+            return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        } catch (PDOException $e) {
+            return [];
+        }
+    }
+
+    public function deelnemers($teamFilter = 'all', $teamZoek = '')
+    {
+        $stmt = $this->pdo->query("SELECT deelnemer_id, roepnaam, voorvoegsel, achternaam FROM deelnemer ORDER BY roepnaam ASC, achternaam ASC, deelnemer_id ASC");
+        $rawDeelnemers = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+
+        $koppelingPerDeelnemer = [];
+        try {
+            $sql = "SELECT i.deelnemer_id, b.basisteam_id, b.naam AS team_naam
+                FROM inschrijving i
+                JOIN basisteam_deelnemer bd ON bd.inschrijving_id = i.inschrijving_id
+                JOIN basisteam b ON b.basisteam_id = bd.basisteam_id
+                ORDER BY i.inschrijving_id DESC";
+            $koppelingStmt = $this->pdo->query($sql);
+            if ($koppelingStmt) {
+                foreach ($koppelingStmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
+                    $dId = (int) $rij['deelnemer_id'];
+                    if (!isset($koppelingPerDeelnemer[$dId])) {
+                        $koppelingPerDeelnemer[$dId] = [
+                            'team_id' => (int) $rij['basisteam_id'],
+                            'team_naam' => (string) $rij['team_naam'],
+                        ];
+                    }
+                }
+            }
+        } catch (PDOException $e) {
+            // Geen blokkade als koppeltabellen anders zijn ingericht
+        }
+
+        $teamZoekNorm = mb_strtolower(trim((string) $teamZoek));
+        $resultaat = [];
+
+        foreach ($rawDeelnemers as $d) {
+            $id = (int) $d['deelnemer_id'];
+            $roepnaam = trim((string) ($d['roepnaam'] ?? ''));
+            $voorvoegsel = trim((string) ($d['voorvoegsel'] ?? ''));
+            $achternaam = trim((string) ($d['achternaam'] ?? ''));
+            $volledigeNaam = trim(implode(' ', array_filter([$roepnaam, $voorvoegsel, $achternaam])));
+            if ($volledigeNaam === '') {
+                $volledigeNaam = 'Deelnemer #' . $id;
+            }
+
+            $teamId = $koppelingPerDeelnemer[$id]['team_id'] ?? 0;
+            $teamNaam = $koppelingPerDeelnemer[$id]['team_naam'] ?? 'Geen team';
+
+            if ($teamFilter === 'zonder_team' && $teamId > 0) {
+                continue;
+            }
+            if (is_numeric($teamFilter) && (int) $teamFilter > 0 && $teamId !== (int) $teamFilter) {
+                continue;
+            }
+            if ($teamZoekNorm !== '' && mb_strpos(mb_strtolower($teamNaam), $teamZoekNorm) === false) {
+                continue;
+            }
+
+            $resultaat[] = [
+                'id' => $id,
+                'roepnaam' => $roepnaam,
+                'naam' => $volledigeNaam,
+                'team_id' => $teamId,
+                'team_naam' => $teamNaam,
+            ];
+        }
+
+        return $resultaat;
+    }
+
+    public function leesWeek($weekStart)
+    {
+        $weekStart = self::maandagVanWeek($weekStart);
+        $stmt = $this->pdo->prepare("SELECT id, naam, week_start, dag, broodje, vrijdag_keuze
+            FROM broodjes_week_bestellingen
+            WHERE week_start = ?
+            ORDER BY naam ASC, FIELD(dag, 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag'), id ASC");
+        $stmt->execute([$weekStart]);
+
+        $rawRijen = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+        $gegroepeerd = [];
+
+        foreach ($rawRijen as $rij) {
+            $sleutelNaam = mb_strtolower(trim((string) $rij['naam']));
+            $dag = (string) $rij['dag'];
+            $gegroepeerd[$sleutelNaam][$dag][] = $rij;
+        }
+
+        $rijen = [];
+        $perNaamDag = [];
+
+        foreach ($gegroepeerd as $sleutelNaam => $dagenData) {
+            foreach ($dagenData as $dag => $items) {
+                $normaleBroodjes = [];
+                $krentenbol = false;
+                $vrijdagKeuze = null;
+
+                foreach ($items as $item) {
+                    $b = trim((string) ($item['broodje'] ?? ''));
+                    $vk = trim((string) ($item['vrijdag_keuze'] ?? ''));
+
+                    if ($b === 'krentenbol') {
+                        $krentenbol = true;
+                    } elseif ($b !== '') {
+                        $normaleBroodjes[] = $b;
+                    }
+
+                    if ($dag === 'vrijdag' && $vk !== '') {
+                        $vrijdagKeuze = $vk;
+                    }
+                }
+
+                $broodje1 = $normaleBroodjes[0] ?? '';
+                $broodje2 = ($dag === 'vrijdag') ? '' : ($normaleBroodjes[1] ?? '');
+                if ($dag === 'vrijdag') {
+                    $krentenbol = false;
+                }
+
+                $bestelling = new BroodWeekBestelling(
+                    $items[0]['id'],
+                    $items[0]['naam'],
+                    $items[0]['week_start'],
+                    $dag,
+                    $broodje1,
+                    $broodje2,
+                    $krentenbol,
+                    $vrijdagKeuze
+                );
+
+                $rijen[] = $bestelling;
+                $perNaamDag[$sleutelNaam][$dag] = $bestelling;
+            }
+        }
+
         return [
-            new BroodMoment('maandag_dinsdag', 'Maandag + dinsdag'),
-            new BroodMoment('woensdag_donderdag', 'Woensdag + donderdag'),
-            new BroodMoment('vrijdag', 'Vrijdag'),
+            'rijen' => $rijen,
+            'per_naam_dag' => $perNaamDag,
         ];
     }
 
-    // Zoeken
-    public static function zoek($sleutel)
+    public function vindBestellingVoorDeelnemer($perNaamDag, array $deelnemer, $dag)
     {
-        foreach (self::alle() as $moment) {
-            if ($moment->sleutel == $sleutel) {
-                return $moment;
+        $kandidaten = [
+            mb_strtolower(trim((string) ($deelnemer['naam'] ?? ''))),
+            mb_strtolower(trim((string) ($deelnemer['roepnaam'] ?? ''))),
+        ];
+
+        foreach ($kandidaten as $kandidaat) {
+            if ($kandidaat !== '' && isset($perNaamDag[$kandidaat][$dag])) {
+                return $perNaamDag[$kandidaat][$dag];
             }
         }
 
         return null;
     }
-}
 
-// Bestelling
-class BroodBestelling
-{
-    public $deelnemerId;
-    public $naam;
-    public $moment;
-    public $broodje1;
-    public $broodje2;
-    public $krentenbol;
-    public $snack;
-
-    // Start
-    public function __construct($deelnemerId, $naam, $moment, $broodje1, $broodje2, $krentenbol, $snack)
+    public function bewaarDag($naam, $weekStart, $dag, $broodje1, $broodje2 = '', $krentenbol = false, $vrijdagKeuze = null)
     {
-        $this->deelnemerId = $deelnemerId;
-        $this->naam = $naam;
-        $this->moment = $moment;
-        $this->broodje1 = $broodje1;
-        $this->broodje2 = $broodje2;
-        $this->krentenbol = $krentenbol;
-        $this->snack = $snack;
-    }
+        $naam = trim((string) $naam);
+        $weekStart = self::maandagVanWeek($weekStart);
+        $dag = strtolower(trim((string) $dag));
+        $broodje1 = trim((string) $broodje1);
+        $broodje2 = ($dag === 'vrijdag') ? '' : trim((string) $broodje2);
+        $krentenbol = ($dag === 'vrijdag') ? false : (bool) $krentenbol;
+        $vrijdagKeuze = ($dag === 'vrijdag' && $vrijdagKeuze !== null && trim((string) $vrijdagKeuze) !== '')
+            ? trim((string) $vrijdagKeuze)
+            : null;
 
-    // Leeg
-    public static function leeg($deelnemer, $moment)
-    {
-        return new BroodBestelling($deelnemer->id, $deelnemer->naam, $moment, '', '', 0, 'kroket');
-    }
-
-    // Controleren
-    public function fout($broodjes)
-    {
-        $plek = $this->naam . ' (' . $this->moment->naam . ')';
-
-        if (!in_array($this->broodje1, $broodjes)) {
-            return 'Ongeldig broodje bij ' . $plek . '.';
+        if ($naam === '') {
+            return 'Vul een naam in.';
         }
 
-        if ($this->moment->isVrijdag()) {
-            if ($this->snack != 'kroket' && $this->snack != 'frikandel') {
-                return 'Kies een snack bij ' . $this->naam . '.';
+        if (!in_array($dag, $this->dagen, true)) {
+            return 'Ongeldige dag.';
+        }
+
+        if ($broodje1 !== '' && !in_array($broodje1, $this->broodjes, true)) {
+            return 'Ongeldig eerste broodje gekozen.';
+        }
+
+        if ($broodje2 !== '' && !in_array($broodje2, $this->broodjes, true)) {
+            return 'Ongeldig tweede broodje gekozen.';
+        }
+
+        if ($vrijdagKeuze !== null && !in_array($vrijdagKeuze, $this->vrijdagKeuzes, true)) {
+            return 'Ongeldige vrijdagkeuze.';
+        }
+
+        // Oude regels voor deze deelnemer op deze dag opschonen
+        $delete = $this->pdo->prepare("DELETE FROM broodjes_week_bestellingen WHERE naam = ? AND week_start = ? AND dag = ?");
+        $delete->execute([$naam, $weekStart, $dag]);
+
+        $teBewaren = [];
+        if ($dag === 'vrijdag') {
+            if ($broodje1 !== '' || $vrijdagKeuze !== null) {
+                $teBewaren[] = [
+                    'broodje' => $broodje1 !== '' ? $broodje1 : null,
+                    'vrijdag_keuze' => $vrijdagKeuze,
+                ];
             }
-        } elseif (!in_array($this->broodje2, $broodjes)) {
-            return 'Kies een tweede broodje bij ' . $plek . '.';
-        }
-
-        return '';
-    }
-
-    // Opschonen
-    public function schoon()
-    {
-        if ($this->moment->isVrijdag()) {
-            $this->broodje2 = '';
-            $this->krentenbol = 0;
         } else {
-            $this->snack = 'geen';
-        }
-    }
-
-    // Rij
-    public function naarRij()
-    {
-        return [
-            $this->deelnemerId,
-            $this->naam,
-            $this->moment->sleutel,
-            $this->broodje1,
-            $this->broodje2,
-            $this->krentenbol,
-            $this->snack,
-        ];
-    }
-}
-
-// Bestand
-class BroodBestand
-{
-    private $map;
-    private $bestand;
-
-    // Start
-    public function __construct()
-    {
-        $this->map = __DIR__ . '/../data';
-        $this->bestand = $this->map . '/bestellingen.csv';
-    }
-
-    // Lezen
-    public function lees()
-    {
-        $opgeslagen = [];
-
-        if (!file_exists($this->bestand)) {
-            return $opgeslagen;
-        }
-
-        $f = fopen($this->bestand, 'r');
-        fgetcsv($f, 0, ',', '"', '\\');
-
-        while (($rij = fgetcsv($f, 0, ',', '"', '\\')) !== false) {
-            if (count($rij) < 7) {
-                continue;
+            if ($broodje1 !== '') {
+                $teBewaren[] = [
+                    'broodje' => $broodje1,
+                    'vrijdag_keuze' => null,
+                ];
             }
-
-            $moment = BroodMoment::zoek($rij[2]);
-            if ($moment == null) {
-                continue;
+            if ($broodje2 !== '') {
+                $teBewaren[] = [
+                    'broodje' => $broodje2,
+                    'vrijdag_keuze' => null,
+                ];
             }
-
-            $opgeslagen[$moment->sleutel][$rij[0]] = new BroodBestelling($rij[0], $rij[1], $moment, $rij[3], $rij[4], $rij[5], $rij[6]);
-        }
-
-        fclose($f);
-        return $opgeslagen;
-    }
-
-    // Bewaren
-    public function bewaar($bestellingen)
-    {
-        if (!is_dir($this->map)) {
-            mkdir($this->map);
-        }
-
-        $f = fopen($this->bestand, 'w');
-        fputcsv($f, ['deelnemer_id', 'naam', 'moment', 'broodje1', 'broodje2', 'krentenbol', 'snack'], ',', '"', '\\');
-
-        foreach ($bestellingen as $bestelling) {
-            fputcsv($f, $bestelling->naarRij(), ',', '"', '\\');
-        }
-
-        fclose($f);
-    }
-}
-
-// Deelnemer
-class BroodDeelnemer
-{
-    public $id;
-    public $naam;
-
-    // Start
-    public function __construct($id, $naam)
-    {
-        $this->id = $id;
-        $this->naam = $naam;
-    }
-
-    // Alle
-    public static function alle($pdo)
-    {
-        $lijst = [];
-        $resultaat = $pdo->query("SELECT deelnemer_id, roepnaam, voorvoegsel, achternaam FROM deelnemer ORDER BY roepnaam");
-
-        foreach ($resultaat as $d) {
-            $naam = implode(' ', array_filter([$d['roepnaam'], $d['voorvoegsel'], $d['achternaam']]));
-            $lijst[$d['deelnemer_id']] = new BroodDeelnemer($d['deelnemer_id'], $naam);
-        }
-
-        return $lijst;
-    }
-}
-
-// Lijst
-class BroodLijst
-{
-    public $momenten;
-    public $broodjes = ['hagelslag', 'kaas', 'vlees'];
-
-    private $bestand;
-
-    // Start
-    public function __construct()
-    {
-        $this->momenten = BroodMoment::alle();
-        $this->bestand = new BroodBestand();
-    }
-
-    // Lezen
-    public function lees()
-    {
-        return $this->bestand->lees();
-    }
-
-    // Opslaan
-    public function bewaar($post, $deelnemers)
-    {
-        $nieuw = [];
-
-        foreach ($deelnemers as $deelnemer) {
-            foreach ($this->momenten as $moment) {
-                $b1 = $post['broodje1'][$moment->sleutel][$deelnemer->id] ?? '';
-
-                // Leeg
-                if ($b1 == '') {
-                    continue;
-                }
-
-                $bestelling = new BroodBestelling(
-                    $deelnemer->id,
-                    $deelnemer->naam,
-                    $moment,
-                    $b1,
-                    $post['broodje2'][$moment->sleutel][$deelnemer->id] ?? '',
-                    isset($post['krentenbol'][$moment->sleutel][$deelnemer->id]) ? 1 : 0,
-                    $post['snack'][$moment->sleutel][$deelnemer->id] ?? 'geen'
-                );
-
-                // Fout
-                $fout = $bestelling->fout($this->broodjes);
-                if ($fout != '') {
-                    return $fout;
-                }
-
-                $bestelling->schoon();
-                $nieuw[] = $bestelling;
+            if ($krentenbol) {
+                $teBewaren[] = [
+                    'broodje' => 'krentenbol',
+                    'vrijdag_keuze' => null,
+                ];
             }
         }
 
-        $this->bestand->bewaar($nieuw);
+        if (!empty($teBewaren)) {
+            $insert = $this->pdo->prepare("INSERT INTO broodjes_week_bestellingen (naam, week_start, dag, broodje, vrijdag_keuze)
+                VALUES (?, ?, ?, ?, ?)");
+            foreach ($teBewaren as $regel) {
+                $insert->execute([
+                    $naam,
+                    $weekStart,
+                    $dag,
+                    $regel['broodje'],
+                    $regel['vrijdag_keuze'],
+                ]);
+            }
+        }
+
         return '';
     }
 
-    // Totalen
-    public function totalen($opgeslagen)
+    public function verwijderNaamDag($naam, $weekStart, $dag)
     {
-        $totalen = [];
+        $naam = trim((string) $naam);
+        $weekStart = self::maandagVanWeek($weekStart);
+        $dag = strtolower(trim((string) $dag));
 
-        foreach ($this->momenten as $moment) {
-            $totalen[$moment->naam] = [];
-
-            foreach ($opgeslagen[$moment->sleutel] ?? [] as $bestelling) {
-                $soorten = [$bestelling->broodje1, $bestelling->broodje2, $bestelling->snack];
-
-                if ($bestelling->krentenbol == 1) {
-                    $soorten[] = 'krentenbol';
-                }
-
-                foreach ($soorten as $soort) {
-                    if ($soort != '' && $soort != 'geen') {
-                        $totalen[$moment->naam][$soort] = ($totalen[$moment->naam][$soort] ?? 0) + 1;
-                    }
-                }
-            }
+        if ($naam === '' || !in_array($dag, $this->dagen, true)) {
+            return 'Ongeldige gegevens.';
         }
 
-        return $totalen;
+        $stmt = $this->pdo->prepare("DELETE FROM broodjes_week_bestellingen WHERE naam = ? AND week_start = ? AND dag = ?");
+        $stmt->execute([$naam, $weekStart, $dag]);
+
+        return '';
     }
 
-    // Onvolledig
-    public function isOnvolledig($opgeslagen, $deelnemerId)
+    public function totalen($rijen)
     {
-        foreach ($this->momenten as $moment) {
-            if (!isset($opgeslagen[$moment->sleutel][$deelnemerId])) {
-                return true;
+        $perDag = [];
+        $totaalWeek = [];
+
+        foreach ($this->dagen as $dag) {
+            $perDag[$dag] = [];
+        }
+
+        foreach ($rijen as $item) {
+            foreach ([$item->broodje1, $item->broodje2] as $broodje) {
+                if ($broodje !== '') {
+                    $perDag[$item->dag][$broodje] = ($perDag[$item->dag][$broodje] ?? 0) + 1;
+                    $totaalWeek[$broodje] = ($totaalWeek[$broodje] ?? 0) + 1;
+                }
+            }
+
+            if ($item->krentenbol) {
+                $perDag[$item->dag]['krentenbol'] = ($perDag[$item->dag]['krentenbol'] ?? 0) + 1;
+                $totaalWeek['krentenbol'] = ($totaalWeek['krentenbol'] ?? 0) + 1;
+            }
+
+            if ($item->vrijdagKeuze !== null && $item->vrijdagKeuze !== '') {
+                $perDag[$item->dag][$item->vrijdagKeuze] = ($perDag[$item->dag][$item->vrijdagKeuze] ?? 0) + 1;
+                $totaalWeek[$item->vrijdagKeuze] = ($totaalWeek[$item->vrijdagKeuze] ?? 0) + 1;
             }
         }
 
-        return false;
+        return [
+            'per_dag' => $perDag,
+            'totaal_week' => $totaalWeek,
+        ];
     }
 }
