@@ -51,7 +51,14 @@ $melding = '';
 $foutmelding = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_POST['bewaar_dag'])) {
+    if (isset($_POST['voeg_broodje_toe'])) {
+        $resultaat = $lijst->voegBroodjeToe($_POST['nieuw_broodje'] ?? '');
+        if ($resultaat !== '') {
+            $foutmelding = $resultaat;
+        } else {
+            $melding = 'Nieuw broodje toegevoegd aan het menu.';
+        }
+    } elseif (isset($_POST['bewaar_dag'])) {
         $resultaat = $lijst->bewaarDag(
             $_POST['naam'] ?? '',
             $_POST['week_start'] ?? $weekStart,
@@ -96,133 +103,334 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Broodjes - Voetbaldagen Horst</title>
     <style>
+        :root {
+            --bol-blue: #0000a4;
+            --bol-blue-hover: #000080;
+            --bol-blue-light: #e8ecff;
+            --bol-green-soft: #5ec29f;
+            --bol-green-bg: #dff3ec;
+            --bol-green-screen: linear-gradient(180deg, #56c29d 0%, #6ec9aa 35%, #88d6bc 70%, #a4e3ce 100%);
+            --bol-card: #ffffff;
+            --bol-border: #cde2da;
+            --bol-text: #16231e;
+            --bol-muted: #4b635a;
+            --bol-ok: #146c43;
+            --bol-ok-bg: #e6f6ed;
+            --bol-err: #b42318;
+            --bol-err-bg: #fef3f2;
+        }
+
         * {
             box-sizing: border-box;
         }
 
         body {
             margin: 0;
-            padding: 0 0 48px;
-            font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
-            background-color: #0e0c1d;
-            color: #f3f4f6;
+            padding: 0 0 64px;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+            background: var(--bol-green-screen);
+            min-height: 100vh;
+            color: var(--bol-text);
             line-height: 1.5;
+            position: relative;
+            overflow-x: hidden;
         }
 
+        /* Rollende voetballen over het hele groene scherm */
+        .ball-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            overflow: hidden;
+        }
+
+        .football {
+            position: absolute;
+            top: -36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            opacity: 0.55;
+            filter: drop-shadow(0 3px 5px rgba(17, 78, 57, 0.18));
+            animation-name: balOverGroenScherm;
+            animation-timing-function: ease-in-out;
+            animation-iteration-count: infinite;
+        }
+
+        @keyframes balOverGroenScherm {
+            0% {
+                transform: translate3d(0, -36px, 0) rotate(0deg);
+            }
+            25% {
+                transform: translate3d(24px, 26vh, 0) rotate(135deg);
+            }
+            50% {
+                transform: translate3d(-14px, 52vh, 0) rotate(270deg);
+            }
+            75% {
+                transform: translate3d(22px, 78vh, 0) rotate(405deg);
+            }
+            100% {
+                transform: translate3d(-10px, 108vh, 0) rotate(540deg);
+            }
+        }
+
+        /* Bovenste servicebalk */
+        .service-strip {
+            background-color: #ffffff;
+            border-bottom: 1px solid var(--bol-border);
+            font-size: 12px;
+            color: var(--bol-muted);
+            position: relative;
+            z-index: 20;
+        }
+
+        .service-strip-inner {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 7px 24px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .service-items {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            font-weight: 500;
+        }
+
+        .select-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background-color: var(--bol-blue);
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 11px;
+            padding: 3px 10px;
+            border-radius: 999px;
+        }
+
+        .select-pill span.sub {
+            font-weight: 500;
+            color: #dce2ff;
+        }
+
+        /* Blauwe merkheader */
         .topbar {
-            background-color: #131026;
-            border-bottom: 2px solid #6c3ef4;
-            padding: 18px 32px;
+            background-color: var(--bol-blue);
+            color: #ffffff;
+            padding: 15px 24px;
+            position: relative;
+            z-index: 20;
         }
 
         .topbar-inner {
             max-width: 1280px;
             margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
         }
 
         .brand {
-            font-size: 20px;
-            font-weight: 800;
-            letter-spacing: 0.6px;
+            display: inline-flex;
+            align-items: baseline;
+            gap: 2px;
+            font-size: 28px;
+            font-weight: 900;
+            letter-spacing: -0.6px;
             color: #ffffff;
-            text-transform: uppercase;
-            margin-bottom: 12px;
+        }
+
+        .brand-dot {
+            color: #7cc4ff;
+            font-size: 32px;
+            line-height: 1;
+        }
+
+        .brand-tag {
+            margin-left: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            background-color: rgba(255, 255, 255, 0.16);
+            padding: 4px 10px;
+            border-radius: 999px;
+            color: #ffffff;
+        }
+
+        .matchday-pill {
+            font-size: 12px;
+            font-weight: 700;
+            background-color: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            padding: 5px 12px;
+            border-radius: 999px;
+            color: #ffffff;
+        }
+
+        /* Navbar netjes ONDER de blauwe header */
+        .nav-bar {
+            background-color: #ffffff;
+            border-bottom: 1px solid var(--bol-border);
+            box-shadow: 0 2px 6px rgba(22, 35, 30, 0.05);
+            position: relative;
+            z-index: 19;
         }
 
         .nav {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 0 24px;
             display: flex;
             flex-wrap: wrap;
-            gap: 20px;
-            font-size: 12px;
-            font-weight: 700;
-            letter-spacing: 0.8px;
-            text-transform: uppercase;
+            gap: 22px;
+            font-size: 13px;
+            font-weight: 600;
         }
 
         .nav a {
-            color: #d1d5db;
+            color: var(--bol-text);
             text-decoration: none;
-            padding-bottom: 4px;
+            padding: 12px 0;
+            border-bottom: 3px solid transparent;
+            transition: color 0.15s ease, border-color 0.15s ease;
         }
 
-        .nav a:hover,
+        .nav a:hover {
+            color: var(--bol-blue);
+        }
+
         .nav a.active {
-            color: #ffffff;
-            border-bottom: 2px solid #7c4dff;
+            color: var(--bol-blue);
+            font-weight: 700;
+            border-bottom-color: var(--bol-blue);
         }
 
         .container {
             max-width: 1280px;
-            margin: 32px auto 0;
+            margin: 24px auto 0;
             padding: 0 24px;
+            position: relative;
+            z-index: 10;
         }
 
-        .card {
-            background-color: #18142e;
-            border: 1px solid #29224b;
-            border-radius: 6px;
-            padding: 28px 32px;
-            margin-bottom: 24px;
+        .hero-card {
+            background: rgba(255, 255, 255, 0.86);
+            backdrop-filter: blur(4px);
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            border-radius: 16px;
+            padding: 26px 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 20px rgba(17, 78, 57, 0.12);
+            position: relative;
+            overflow: hidden;
         }
 
-        h1 {
-            margin: 0 0 8px;
-            font-size: 28px;
+        .hero-card::after {
+            content: "";
+            position: absolute;
+            right: -45px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 210px;
+            height: 210px;
+            border-radius: 50%;
+            border: 2px solid rgba(0, 0, 164, 0.09);
+            pointer-events: none;
+        }
+
+        .hero-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background-color: var(--bol-green-bg);
+            color: #124c38;
+            font-size: 11px;
             font-weight: 800;
             letter-spacing: 0.5px;
             text-transform: uppercase;
-            color: #ffffff;
+            padding: 4px 11px;
+            border-radius: 999px;
+            margin-bottom: 8px;
         }
 
-        .accent-bar {
-            width: 56px;
-            height: 4px;
-            background-color: #6c3ef4;
-            margin-bottom: 18px;
-            border-radius: 2px;
+        .card {
+            background-color: rgba(255, 255, 255, 0.96);
+            border: 1px solid var(--bol-border);
+            border-radius: 14px;
+            padding: 24px 28px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 12px rgba(17, 78, 57, 0.08);
+        }
+
+        h1 {
+            margin: 0 0 6px;
+            font-size: 27px;
+            font-weight: 900;
+            color: var(--bol-blue);
+            letter-spacing: -0.3px;
         }
 
         .uitleg {
             margin: 0 0 20px;
-            color: #c4b5fd;
+            color: #123629;
             font-size: 14px;
+            font-weight: 500;
+            max-width: 920px;
         }
 
         h2 {
             margin: 0 0 14px;
             font-size: 18px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            color: #ffffff;
+            font-weight: 800;
+            color: var(--bol-text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        h2::before {
+            content: "";
+            display: inline-block;
+            width: 8px;
+            height: 18px;
+            border-radius: 4px;
+            background-color: var(--bol-blue);
         }
 
         h3 {
             margin: 0 0 8px;
             font-size: 14px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            color: #c4b5fd;
+            font-weight: 800;
+            color: var(--bol-blue);
         }
 
         .alert-success {
-            background-color: rgba(16, 185, 129, 0.14);
-            border: 1px solid rgba(16, 185, 129, 0.45);
-            color: #6ee7b7;
+            background-color: var(--bol-ok-bg);
+            border: 1px solid #9ad8b6;
+            color: var(--bol-ok);
             padding: 12px 16px;
-            border-radius: 6px;
-            margin-bottom: 20px;
+            border-radius: 8px;
+            margin-bottom: 18px;
             font-weight: 600;
         }
 
         .alert-error {
-            background-color: rgba(239, 68, 68, 0.15);
-            border: 1px solid rgba(239, 68, 68, 0.45);
-            color: #fca5a5;
+            background-color: var(--bol-err-bg);
+            border: 1px solid #f5b5b0;
+            color: var(--bol-err);
             padding: 12px 16px;
-            border-radius: 6px;
-            margin-bottom: 20px;
+            border-radius: 8px;
+            margin-bottom: 18px;
             font-weight: 600;
         }
 
@@ -231,6 +439,8 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
             flex-wrap: wrap;
             gap: 14px;
             align-items: flex-end;
+            position: relative;
+            z-index: 2;
         }
 
         .form-group {
@@ -240,37 +450,36 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
         }
 
         label {
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 700;
-            letter-spacing: 0.7px;
-            text-transform: uppercase;
-            color: #b8b3d1;
+            color: var(--bol-text);
         }
 
         input[type="text"],
         input[type="date"],
         select {
-            background-color: #110e22;
-            border: 1px solid #332a5e;
-            color: #ffffff;
+            background-color: #ffffff;
+            border: 1.5px solid #bdd8ce;
+            color: var(--bol-text);
             padding: 9px 12px;
-            border-radius: 5px;
+            border-radius: 8px;
             font-size: 14px;
-            min-width: 145px;
+            min-width: 150px;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
         input[type="text"]:focus,
         input[type="date"]:focus,
         select:focus {
             outline: none;
-            border-color: #7c4dff;
-            box-shadow: 0 0 0 2px rgba(124, 77, 255, 0.25);
+            border-color: var(--bol-blue);
+            box-shadow: 0 0 0 3px rgba(0, 0, 164, 0.14);
         }
 
         input[type="checkbox"] {
             width: 18px;
             height: 18px;
-            accent-color: #6c3ef4;
+            accent-color: var(--bol-blue);
             cursor: pointer;
         }
 
@@ -279,122 +488,144 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
             align-items: center;
             gap: 8px;
             font-size: 13px;
-            color: #e5e7eb;
+            font-weight: 600;
+            color: var(--bol-text);
             cursor: pointer;
         }
 
         button,
         .btn-link {
-            background-color: #6c3ef4;
-            border: 1px solid #7c4dff;
+            background-color: var(--bol-blue);
+            border: 1.5px solid var(--bol-blue);
             color: #ffffff;
-            padding: 9px 16px;
-            border-radius: 5px;
-            font-size: 12px;
+            padding: 9px 18px;
+            border-radius: 999px;
+            font-size: 13px;
             font-weight: 700;
-            letter-spacing: 0.6px;
-            text-transform: uppercase;
             text-decoration: none;
             cursor: pointer;
-            transition: background-color 0.15s ease;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
             display: inline-block;
         }
 
         button:hover,
         .btn-link:hover {
-            background-color: #5b2ee0;
+            background-color: var(--bol-blue-hover);
+            border-color: var(--bol-blue-hover);
+            transform: translateY(-1px);
         }
 
         .btn-secondary {
-            background-color: #231c42;
-            border-color: #3a2f6b;
-            color: #e9d5ff;
+            background-color: #ffffff;
+            border-color: var(--bol-blue);
+            color: var(--bol-blue);
         }
 
         .btn-secondary:hover {
-            background-color: #2f2659;
+            background-color: var(--bol-blue-light);
+            color: var(--bol-blue);
         }
 
         button.btn-danger {
-            background-color: #4a1828;
-            border-color: #8b2643;
-            color: #fecdd3;
-            padding: 6px 11px;
-            font-size: 11px;
+            background-color: #ffffff;
+            border-color: #d92d20;
+            color: var(--bol-err);
+            padding: 6px 13px;
+            font-size: 12px;
         }
 
         button.btn-danger:hover {
-            background-color: #681e35;
+            background-color: var(--bol-err-bg);
+        }
+
+        .menu-overzicht {
+            margin-top: 14px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            font-size: 13px;
+            color: var(--bol-muted);
         }
 
         .weken-balk {
-            margin-top: 14px;
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid #cce3da;
             font-size: 13px;
-            color: #b8b3d1;
+            color: #15382c;
+            font-weight: 600;
+            position: relative;
+            z-index: 2;
         }
 
         .weken-balk a {
             display: inline-block;
             margin-left: 6px;
             margin-top: 4px;
-            padding: 4px 10px;
-            border-radius: 4px;
-            background-color: #231c42;
-            border: 1px solid #3a2f6b;
-            color: #e9d5ff;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background-color: #ffffff;
+            border: 1px solid #86cbb3;
+            color: var(--bol-text);
             text-decoration: none;
             font-size: 12px;
             font-weight: 600;
+            transition: all 0.15s ease;
         }
 
         .weken-balk a:hover {
-            background-color: #6c3ef4;
-            border-color: #7c4dff;
+            background-color: var(--bol-blue);
+            border-color: var(--bol-blue);
             color: #ffffff;
         }
 
         .table-wrap {
             overflow-x: auto;
+            border: 1px solid var(--bol-border);
+            border-radius: 10px;
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 6px;
+            background-color: #ffffff;
         }
 
         thead th {
-            background-color: #6c3ef4;
+            background-color: var(--bol-blue);
             color: #ffffff;
             font-size: 12px;
             font-weight: 700;
-            letter-spacing: 0.7px;
-            text-transform: uppercase;
             text-align: left;
-            padding: 13px 14px;
+            padding: 12px 14px;
+            white-space: nowrap;
         }
 
         tbody td {
-            padding: 12px 14px;
-            border-bottom: 1px solid #262044;
-            color: #e5e7eb;
+            padding: 11px 14px;
+            border-bottom: 1px solid #e6f0ec;
+            color: var(--bol-text);
             font-size: 14px;
             vertical-align: middle;
         }
 
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
         tbody tr:hover {
-            background-color: #1f193b;
+            background-color: #f3fbf8;
         }
 
         .badge {
             display: inline-block;
-            padding: 3px 9px;
+            padding: 3px 10px;
             border-radius: 999px;
             font-size: 12px;
             font-weight: 700;
-            background-color: #231c42;
-            border: 1px solid #3a2f6b;
-            color: #e9d5ff;
+            background-color: var(--bol-green-bg);
+            color: #155e46;
         }
 
         .acties {
@@ -405,16 +636,17 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
 
         .totalen-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
             gap: 14px;
             margin-top: 8px;
             margin-bottom: 22px;
         }
 
         .totalen-box {
-            background-color: #120f24;
-            border: 1px solid #2c2452;
-            border-radius: 6px;
+            background-color: #f6fcf9;
+            border: 1px solid var(--bol-border);
+            border-top: 3px solid var(--bol-green-soft);
+            border-radius: 10px;
             padding: 14px 16px;
         }
 
@@ -422,7 +654,8 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
         .totaal-week-lijst {
             margin: 6px 0 0;
             padding-left: 18px;
-            color: #e5e7eb;
+            color: var(--bol-text);
+            font-size: 14px;
         }
 
         .totalen-box li,
@@ -432,23 +665,48 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
     </style>
 </head>
 <body>
+    <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
+
+    <div class="service-strip">
+        <div class="service-strip-inner">
+            <div class="service-items">
+                <span>⚽ Toernooi-lunch geregeld</span>
+                <span>🥖 Ma–do max. 2 broodjes (of 1 + krentenbol)</span>
+                <span>🍟 Vrijdag 1 broodje + snack</span>
+            </div>
+            <div class="select-pill">
+                <span>Voetbaldagen.</span>
+                <span class="sub">Clubhuis &amp; Kantineservice</span>
+            </div>
+        </div>
+    </div>
+
     <header class="topbar">
         <div class="topbar-inner">
-            <div class="brand">Voetbaldagen Horst</div>
-            <nav class="nav">
-                <a href="../index.php">Home</a>
-                <a href="Deelnemers.php">Deelnemers</a>
-                <a href="Teams.php">Teams</a>
-                <a href="Wedstrijden.php">Wedstrijden</a>
-                <a href="Kaderleden.php">Kaderleden</a>
-                <a href="Broodjes.php" class="active">Broodjes</a>
-                <a href="Inschrijven.php">Inschrijven</a>
-                <a href="Indeling.php">Indeling</a>
-                <a href="Toernooien.php">Toernooien</a>
-                <a href="Scores.php">Scores</a>
-            </nav>
+            <div class="brand">
+                <span>voetbaldagen</span><span class="brand-dot">.</span>
+                <span class="brand-tag">Broodjesoverzicht</span>
+            </div>
+            <div class="matchday-pill">
+                Speeldag: <?= htmlspecialchars(ucfirst($geselecteerdeDag), ENT_QUOTES, 'UTF-8') ?> • Week <?= htmlspecialchars($weekStart, ENT_QUOTES, 'UTF-8') ?>
+            </div>
         </div>
     </header>
+
+    <div class="nav-bar">
+        <nav class="nav">
+            <a href="../index.php">Home</a>
+            <a href="Deelnemers.php">Deelnemers</a>
+            <a href="Teams.php">Teams</a>
+            <a href="Wedstrijden.php">Wedstrijden</a>
+            <a href="Kaderleden.php">Kaderleden</a>
+            <a href="Broodjes.php" class="active">Broodjes</a>
+            <a href="Inschrijven.php">Inschrijven</a>
+            <a href="Indeling.php">Indeling</a>
+            <a href="Toernooien.php">Toernooien</a>
+            <a href="Scores.php">Scores</a>
+        </nav>
+    </div>
 
     <div class="container">
         <?php if ($melding !== ''): ?>
@@ -459,11 +717,11 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
             <div class="alert-error"><?= htmlspecialchars($foutmelding, ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
 
-        <div class="card">
+        <div class="hero-card">
+            <div class="hero-kicker">⚽ Voetbaldagen Horst • Lunch &amp; Snacks</div>
             <h1>Broodjes</h1>
-            <div class="accent-bar"></div>
             <p class="uitleg">
-                Maandag t/m donderdag: maximaal 2 broodjes (hagelslag, kaas of vlees) — kies je een extra krentenbol, dan mag je maar 1 ander broodje kiezen. Vrijdag: 1 broodje + 1 snack (frikandel of kroket).
+                Maandag t/m donderdag: maximaal 2 broodjes (uit het menu hieronder) — kies je een extra krentenbol, dan mag je maar 1 ander broodje kiezen. Vrijdag: 1 broodje + 1 snack (frikandel of kroket).
             </p>
 
             <form method="get" class="form-row">
@@ -524,6 +782,26 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
         </div>
 
         <div class="card">
+            <h2>Nieuw broodje toevoegen aan menu</h2>
+            <form method="post" class="form-row">
+                <div class="form-group">
+                    <label for="nieuw_broodje">Naam nieuw broodje</label>
+                    <input type="text" id="nieuw_broodje" name="nieuw_broodje" placeholder="Bijv. ham of jam" required>
+                </div>
+                <div class="form-group">
+                    <button type="submit" name="voeg_broodje_toe" value="1">Broodje toevoegen</button>
+                </div>
+            </form>
+
+            <div class="menu-overzicht">
+                <span>Huidig broodjesmenu:</span>
+                <?php foreach ($lijst->broodjes as $menuBroodje): ?>
+                    <span class="badge"><?= htmlspecialchars($menuBroodje, ENT_QUOTES, 'UTF-8') ?></span>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <div class="card">
             <h2>Alle deelnemers — <?= htmlspecialchars(ucfirst($geselecteerdeDag), ENT_QUOTES, 'UTF-8') ?> (week <?= htmlspecialchars($weekStart, ENT_QUOTES, 'UTF-8') ?>)</h2>
             <div class="table-wrap">
                 <table>
@@ -563,7 +841,7 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
                                         <input type="hidden" name="dag" value="<?= htmlspecialchars($geselecteerdeDag, ENT_QUOTES, 'UTF-8') ?>">
                                         <input type="hidden" name="naam" value="<?= htmlspecialchars($deelnemer['naam'], ENT_QUOTES, 'UTF-8') ?>">
                                     </form>
-                                    <?= htmlspecialchars($deelnemer['naam'], ENT_QUOTES, 'UTF-8') ?>
+                                    <strong><?= htmlspecialchars($deelnemer['naam'], ENT_QUOTES, 'UTF-8') ?></strong>
                                 </td>
                                 <td>
                                     <span class="badge"><?= htmlspecialchars($deelnemer['team_naam'], ENT_QUOTES, 'UTF-8') ?></span>
@@ -694,5 +972,31 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
             </ul>
         </div>
     </div>
+
+    <script>
+        (function () {
+            const layer = document.getElementById('ballLayer');
+            if (!layer) return;
+
+            const aantalBallen = 22;
+            for (let i = 0; i < aantalBallen; i++) {
+                const bal = document.createElement('span');
+                bal.className = 'football';
+                bal.textContent = '⚽';
+
+                const grootte = (Math.random() * 10 + 14).toFixed(0);
+                const links = (Math.random() * 100).toFixed(2);
+                const duur = (Math.random() * 8 + 9).toFixed(2);
+                const vertraging = (-Math.random() * 12).toFixed(2);
+
+                bal.style.fontSize = grootte + 'px';
+                bal.style.left = links + '%';
+                bal.style.animationDuration = duur + 's';
+                bal.style.animationDelay = vertraging + 's';
+
+                layer.appendChild(bal);
+            }
+        })();
+    </script>
 </body>
 </html>
