@@ -4,8 +4,9 @@ require_once '../Database/Connection.php';
 
 $melding = '';
 
-// Minimum
+// Instellingen
 $minPerTeam = 2;
+$maxKeepers = 1;
 
 // Editie
 $editie = $pdo->query("SELECT editie_id FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
@@ -63,14 +64,27 @@ if (isset($_POST['indelen'])) {
         }
 
         // Splitsen
+        $capaciteit = $aantalTeams * $maxKeepers;
         $keepers = [];
         $overig = [];
+        $teVeel = 0;
         foreach ($mensen as $mens) {
-            if ($mens['keeper_voorkeur'] == 1) {
+            if ($mens['keeper_voorkeur'] == 1 && count($keepers) < $capaciteit) {
                 $keepers[] = $mens['inschrijving_id'];
             } else {
                 $overig[] = $mens['inschrijving_id'];
+                if ($mens['keeper_voorkeur'] == 1) {
+                    $teVeel++;
+                }
             }
+        }
+
+        // Meldingen
+        if ($teVeel > 0) {
+            $extra .= ' ' . $teVeel . ' keepers pasten niet (maximaal ' . $maxKeepers . ' per team) en zijn als gewone speler ingedeeld.';
+        }
+        if (count($keepers) < $aantalTeams) {
+            $extra .= ' ' . ($aantalTeams - count($keepers)) . ' teams hebben geen keeper.';
         }
 
         // Keepers
@@ -161,29 +175,50 @@ if (isset($_POST['indelen'])) {
 if (isset($_POST['verplaats'])) {
     $nieuw = (int) $_POST['basisteam_id'];
     $inschrijving = (int) $_POST['inschrijving_id'];
+    $mag = true;
 
-    try {
-        $pdo->beginTransaction();
+    // Keeper
+    $stmt = $pdo->prepare("SELECT keeper_voorkeur FROM inschrijving WHERE inschrijving_id = ?");
+    $stmt->execute([$inschrijving]);
+    $isKeeper = $stmt->fetchColumn();
 
-        // Loskoppelen
-        $stmt = $pdo->prepare("DELETE FROM wedstrijdteam_deelnemer WHERE editie_id = ? AND inschrijving_id = ?");
-        $stmt->execute([$editie_id, $inschrijving]);
+    if ($isKeeper == 1) {
+        // Tellen
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM basisteam_deelnemer bd
+            JOIN inschrijving i ON i.inschrijving_id = bd.inschrijving_id
+            WHERE bd.editie_id = ? AND bd.basisteam_id = ? AND i.keeper_voorkeur = 1 AND bd.inschrijving_id <> ?");
+        $stmt->execute([$editie_id, $nieuw, $inschrijving]);
 
-        // Verplaatsen
-        $stmt = $pdo->prepare("UPDATE basisteam_deelnemer SET basisteam_id = ? WHERE editie_id = ? AND inschrijving_id = ?");
-        $stmt->execute([$nieuw, $editie_id, $inschrijving]);
+        if ($stmt->fetchColumn() >= $maxKeepers) {
+            $mag = false;
+            $melding = 'Dit team heeft al ' . $maxKeepers . ' keeper.';
+        }
+    }
 
-        // Terugzetten
-        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, editie_toernooi_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
-            SELECT editie_id, editie_toernooi_id, basisteam_id, ?, wedstrijdteam_id
-            FROM wedstrijdteam WHERE editie_id = ? AND basisteam_id = ?");
-        $stmt->execute([$inschrijving, $editie_id, $nieuw]);
+    if ($mag) {
+        try {
+            $pdo->beginTransaction();
 
-        $pdo->commit();
-        $melding = 'Verplaatst.';
-    } catch (PDOException $e) {
-        $pdo->rollBack();
-        $melding = 'Verplaatsen mislukt: ' . $e->getMessage();
+            // Loskoppelen
+            $stmt = $pdo->prepare("DELETE FROM wedstrijdteam_deelnemer WHERE editie_id = ? AND inschrijving_id = ?");
+            $stmt->execute([$editie_id, $inschrijving]);
+
+            // Verplaatsen
+            $stmt = $pdo->prepare("UPDATE basisteam_deelnemer SET basisteam_id = ? WHERE editie_id = ? AND inschrijving_id = ?");
+            $stmt->execute([$nieuw, $editie_id, $inschrijving]);
+
+            // Terugzetten
+            $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, editie_toernooi_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
+                SELECT editie_id, editie_toernooi_id, basisteam_id, ?, wedstrijdteam_id
+                FROM wedstrijdteam WHERE editie_id = ? AND basisteam_id = ?");
+            $stmt->execute([$inschrijving, $editie_id, $nieuw]);
+
+            $pdo->commit();
+            $melding = 'Verplaatst.';
+        } catch (PDOException $e) {
+            $pdo->rollBack();
+            $melding = 'Verplaatsen mislukt: ' . $e->getMessage();
+        }
     }
 }
 
@@ -311,7 +346,10 @@ $standaard = count($teams) > 0 ? count($teams) : 16;
             onsubmit="return confirm('Alles opnieuw indelen? Verplaatsingen gaan verloren.');">
             <label for="aantal_teams">Aantal teams</label>
             <input type="number" id="aantal_teams" name="aantal_teams" value="<?= $standaard ?>" min="1">
-            <small>Maximaal <?= $maxTeams ?> teams mogelijk met <?= $totaal ?> deelnemers (minimaal <?= $minPerTeam ?> per team).</small>
+            <small>
+                Maximaal <?= $maxTeams ?> teams mogelijk met <?= $totaal ?> deelnemers (minimaal <?= $minPerTeam ?> per team).
+                Maximaal <?= $maxKeepers ?> keeper per team.
+            </small>
             <br>
             <button type="submit" name="indelen">Opnieuw indelen</button>
         </form>
@@ -334,13 +372,21 @@ $standaard = count($teams) > 0 ? count($teams) : 16;
         <div class="teams">
             <?php foreach ($teams as $team) {
                 $teamLeden = $leden[$team['basisteam_id']] ?? [];
+
+                // Keepers
+                $aantalKeepers = 0;
+                foreach ($teamLeden as $lid) {
+                    if ($lid['keeper_voorkeur'] == 1) {
+                        $aantalKeepers++;
+                    }
+                }
             ?>
                 <div class="team"
                     ondragover="event.preventDefault(); this.classList.add('over');"
                     ondragleave="this.classList.remove('over');"
                     ondrop="laatLos(event, <?= $team['basisteam_id'] ?>)">
 
-                    <h2><?= htmlspecialchars($team['naam']) ?> (<?= count($teamLeden) ?>)</h2>
+                    <h2><?= htmlspecialchars($team['naam']) ?> (<?= count($teamLeden) ?>, keepers: <?= $aantalKeepers ?>)</h2>
 
                     <?php foreach ($teamLeden as $lid) { ?>
                         <div class="speler <?= $lid['keeper_voorkeur'] == 1 ? 'keeper' : '' ?>"

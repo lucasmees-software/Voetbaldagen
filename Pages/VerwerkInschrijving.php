@@ -76,7 +76,7 @@ try {
         ]);
         $deelnemer_id = $pdo->lastInsertId();
     }
-
+    
     // Inschrijving opslaan
     $sql = "INSERT INTO inschrijving (editie_id, deelnemer_id, vereniging, kledingmaat, keeper_voorkeur)
             VALUES (?, ?, ?, ?, ?)";

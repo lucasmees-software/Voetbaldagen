@@ -574,7 +574,7 @@ foreach ($toernooien as $toernooi) {
                             <option value="<?= $team['wedstrijdteam_id'] ?>"><?= htmlspecialchars($team['ploeg']) ?></option>
                         <?php } ?>
                     </select>
-    
+
                     <label>op</label>
                     <select name="veld_id">
                         <option value="">Geen veld</option>
