@@ -52,7 +52,7 @@ $foutmelding = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['bewaar_dag'])) {
-        $fout = $lijst->bewaarDag(
+        $resultaat = $lijst->bewaarDag(
             $_POST['naam'] ?? '',
             $_POST['week_start'] ?? $weekStart,
             $_POST['dag'] ?? $geselecteerdeDag,
@@ -61,19 +61,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             isset($_POST['krentenbol']) && $_POST['krentenbol'] === '1',
             $_POST['vrijdag_keuze'] ?? null
         );
-        if ($fout !== '') {
-            $foutmelding = $fout;
+        if ($resultaat !== '') {
+            $foutmelding = $resultaat;
         } else {
             $melding = 'Bestelling opgeslagen.';
         }
     } elseif (isset($_POST['verwijder_dag'])) {
-        $fout = $lijst->verwijderNaamDag(
+        $resultaat = $lijst->verwijderNaamDag(
             $_POST['naam'] ?? '',
             $_POST['week_start'] ?? $weekStart,
             $_POST['dag'] ?? $geselecteerdeDag
         );
-        if ($fout !== '') {
-            $foutmelding = $fout;
+        if ($resultaat !== '') {
+            $foutmelding = $resultaat;
         } else {
             $melding = 'Bestelling verwijderd.';
         }
@@ -463,7 +463,7 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
             <h1>Broodjes</h1>
             <div class="accent-bar"></div>
             <p class="uitleg">
-                Maandag t/m donderdag: keuze uit 2 broodjes (hagelslag, kaas of vlees) + optioneel 1 extra krentenbol. Vrijdag: 1 broodje (hagelslag, kaas of vlees) + 1 snack (frikandel of kroket).
+                Maandag t/m donderdag: maximaal 2 broodjes (hagelslag, kaas of vlees) — kies je een extra krentenbol, dan mag je maar 1 ander broodje kiezen. Vrijdag: 1 broodje + 1 snack (frikandel of kroket).
             </p>
 
             <form method="get" class="form-row">

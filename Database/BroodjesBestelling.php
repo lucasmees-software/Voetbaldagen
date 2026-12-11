@@ -6,16 +6,20 @@ class BroodWeekBestelling
     public $naam;
     public $weekStart;
     public $dag;
-    public $broodje;
+    public $broodje1;
+    public $broodje2;
+    public $krentenbol;
     public $vrijdagKeuze;
 
-    public function __construct($id, $naam, $weekStart, $dag, $broodje, $vrijdagKeuze = null)
+    public function __construct($id, $naam, $weekStart, $dag, $broodje1 = '', $broodje2 = '', $krentenbol = false, $vrijdagKeuze = null)
     {
         $this->id = $id !== null ? (int) $id : null;
         $this->naam = trim((string) $naam);
         $this->weekStart = (string) $weekStart;
         $this->dag = (string) $dag;
-        $this->broodje = $broodje !== null ? (string) $broodje : '';
+        $this->broodje1 = $broodje1 !== null ? (string) $broodje1 : '';
+        $this->broodje2 = $broodje2 !== null ? (string) $broodje2 : '';
+        $this->krentenbol = (bool) $krentenbol;
         $this->vrijdagKeuze = ($vrijdagKeuze !== null && $vrijdagKeuze !== '') ? (string) $vrijdagKeuze : null;
     }
 
@@ -23,17 +27,12 @@ class BroodWeekBestelling
     {
         return $this->dag === 'vrijdag';
     }
-
-    public function isLeeg()
-    {
-        return $this->broodje === '' && ($this->vrijdagKeuze === null || $this->vrijdagKeuze === '');
-    }
 }
 
 class BroodLijst
 {
     public $dagen = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag'];
-    public $broodjes = ['hagelslag', 'kaas', 'vlees', 'krentenbol'];
+    public $broodjes = ['hagelslag', 'kaas', 'vlees'];
     public $vrijdagKeuzes = ['kroket', 'frikandel'];
 
     private $pdo;
@@ -157,22 +156,59 @@ class BroodLijst
             ORDER BY naam ASC, FIELD(dag, 'maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag'), id ASC");
         $stmt->execute([$weekStart]);
 
+        $rawRijen = $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
         $rijen = [];
         $perNaamDag = [];
 
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
-            $item = new BroodWeekBestelling(
+        foreach ($rawRijen as $rij) {
+            $dag = (string) $rij['dag'];
+            $b = trim((string) ($rij['broodje'] ?? ''));
+            $vk = trim((string) ($rij['vrijdag_keuze'] ?? ''));
+
+            $broodje1 = '';
+            $broodje2 = '';
+            $krentenbol = false;
+            $vrijdagKeuze = null;
+
+            if ($dag === 'vrijdag') {
+                $broodje1 = ($b !== 'krentenbol') ? $b : '';
+                $vrijdagKeuze = $vk !== '' ? $vk : null;
+            } else {
+                if ($b === 'krentenbol') {
+                    $krentenbol = true;
+                } elseif ($b !== '') {
+                    $broodje1 = $b;
+                }
+
+                if ($vk === 'krentenbol') {
+                    $krentenbol = true;
+                } elseif (in_array($vk, $this->broodjes, true)) {
+                    if ($broodje1 === '') {
+                        $broodje1 = $vk;
+                    } else {
+                        $broodje2 = $vk;
+                    }
+                }
+
+                if ($krentenbol && $broodje1 !== '' && $broodje2 !== '') {
+                    $broodje2 = '';
+                }
+            }
+
+            $bestelling = new BroodWeekBestelling(
                 $rij['id'],
                 $rij['naam'],
                 $rij['week_start'],
-                $rij['dag'],
-                $rij['broodje'],
-                $rij['vrijdag_keuze']
+                $dag,
+                $broodje1,
+                $broodje2,
+                $krentenbol,
+                $vrijdagKeuze
             );
-            $rijen[] = $item;
 
-            $sleutelNaam = mb_strtolower(trim($item->naam));
-            $perNaamDag[$sleutelNaam][$item->dag] = $item;
+            $rijen[] = $bestelling;
+            $sleutelNaam = mb_strtolower(trim($bestelling->naam));
+            $perNaamDag[$sleutelNaam][$dag] = $bestelling;
         }
 
         return [
@@ -197,13 +233,15 @@ class BroodLijst
         return null;
     }
 
-    public function bewaarDag($naam, $weekStart, $dag, $broodje, $vrijdagKeuze = null)
+    public function bewaarDag($naam, $weekStart, $dag, $broodje1, $broodje2 = '', $krentenbol = false, $vrijdagKeuze = null)
     {
         $naam = trim((string) $naam);
         $weekStart = self::maandagVanWeek($weekStart);
         $dag = strtolower(trim((string) $dag));
-        $broodje = trim((string) $broodje);
-        $vrijdagKeuze = ($vrijdagKeuze !== null && trim((string) $vrijdagKeuze) !== '')
+        $broodje1 = trim((string) $broodje1);
+        $broodje2 = ($dag === 'vrijdag') ? '' : trim((string) $broodje2);
+        $krentenbol = ($dag === 'vrijdag') ? false : (bool) $krentenbol;
+        $vrijdagKeuze = ($dag === 'vrijdag' && $vrijdagKeuze !== null && trim((string) $vrijdagKeuze) !== '')
             ? trim((string) $vrijdagKeuze)
             : null;
 
@@ -215,22 +253,52 @@ class BroodLijst
             return 'Ongeldige dag.';
         }
 
-        if ($dag !== 'vrijdag') {
-            $vrijdagKeuze = null;
+        if ($broodje1 !== '' && !in_array($broodje1, $this->broodjes, true)) {
+            return 'Ongeldig eerste broodje gekozen.';
         }
 
-        if ($broodje === '' && $vrijdagKeuze === null) {
-            $stmt = $this->pdo->prepare("DELETE FROM broodjes_week_bestellingen WHERE naam = ? AND week_start = ? AND dag = ?");
-            $stmt->execute([$naam, $weekStart, $dag]);
-            return '';
-        }
-
-        if ($broodje !== '' && !in_array($broodje, $this->broodjes, true)) {
-            return 'Ongeldig broodje gekozen.';
+        if ($broodje2 !== '' && !in_array($broodje2, $this->broodjes, true)) {
+            return 'Ongeldig tweede broodje gekozen.';
         }
 
         if ($vrijdagKeuze !== null && !in_array($vrijdagKeuze, $this->vrijdagKeuzes, true)) {
             return 'Ongeldige vrijdagkeuze.';
+        }
+
+        if ($dag !== 'vrijdag' && $krentenbol && $broodje1 !== '' && $broodje2 !== '') {
+            return 'Als je een krentenbol kiest, mag je maar 1 ander broodje kiezen.';
+        }
+
+        if ($broodje1 === '' && $broodje2 !== '') {
+            $broodje1 = $broodje2;
+            $broodje2 = '';
+        }
+
+        $heeftInhoud = ($broodje1 !== '' || $broodje2 !== '' || $krentenbol || $vrijdagKeuze !== null);
+
+        if (!$heeftInhoud) {
+            $delete = $this->pdo->prepare("DELETE FROM broodjes_week_bestellingen WHERE naam = ? AND week_start = ? AND dag = ?");
+            $delete->execute([$naam, $weekStart, $dag]);
+            return '';
+        }
+
+        $kolomBroodje = null;
+        $kolomVrijdagKeuze = null;
+
+        if ($dag === 'vrijdag') {
+            $kolomBroodje = $broodje1 !== '' ? $broodje1 : null;
+            $kolomVrijdagKeuze = $vrijdagKeuze;
+        } else {
+            if ($broodje1 !== '') {
+                $kolomBroodje = $broodje1;
+                if ($krentenbol) {
+                    $kolomVrijdagKeuze = 'krentenbol';
+                } elseif ($broodje2 !== '') {
+                    $kolomVrijdagKeuze = $broodje2;
+                }
+            } elseif ($krentenbol) {
+                $kolomBroodje = 'krentenbol';
+            }
         }
 
         $select = $this->pdo->prepare("SELECT id FROM broodjes_week_bestellingen WHERE naam = ? AND week_start = ? AND dag = ? LIMIT 1");
@@ -242,8 +310,8 @@ class BroodLijst
                 SET broodje = ?, vrijdag_keuze = ?
                 WHERE id = ?");
             $update->execute([
-                $broodje !== '' ? $broodje : null,
-                $vrijdagKeuze,
+                $kolomBroodje,
+                $kolomVrijdagKeuze,
                 (int) $bestaandId,
             ]);
         } else {
@@ -253,23 +321,26 @@ class BroodLijst
                 $naam,
                 $weekStart,
                 $dag,
-                $broodje !== '' ? $broodje : null,
-                $vrijdagKeuze,
+                $kolomBroodje,
+                $kolomVrijdagKeuze,
             ]);
         }
 
         return '';
     }
 
-    public function verwijderId($id)
+    public function verwijderNaamDag($naam, $weekStart, $dag)
     {
-        $id = (int) $id;
-        if ($id <= 0) {
-            return 'Ongeldig id.';
+        $naam = trim((string) $naam);
+        $weekStart = self::maandagVanWeek($weekStart);
+        $dag = strtolower(trim((string) $dag));
+
+        if ($naam === '' || !in_array($dag, $this->dagen, true)) {
+            return 'Ongeldige gegevens.';
         }
 
-        $stmt = $this->pdo->prepare("DELETE FROM broodjes_week_bestellingen WHERE id = ?");
-        $stmt->execute([$id]);
+        $stmt = $this->pdo->prepare("DELETE FROM broodjes_week_bestellingen WHERE naam = ? AND week_start = ? AND dag = ?");
+        $stmt->execute([$naam, $weekStart, $dag]);
 
         return '';
     }
@@ -284,9 +355,16 @@ class BroodLijst
         }
 
         foreach ($rijen as $item) {
-            if ($item->broodje !== '') {
-                $perDag[$item->dag][$item->broodje] = ($perDag[$item->dag][$item->broodje] ?? 0) + 1;
-                $totaalWeek[$item->broodje] = ($totaalWeek[$item->broodje] ?? 0) + 1;
+            foreach ([$item->broodje1, $item->broodje2] as $broodje) {
+                if ($broodje !== '') {
+                    $perDag[$item->dag][$broodje] = ($perDag[$item->dag][$broodje] ?? 0) + 1;
+                    $totaalWeek[$broodje] = ($totaalWeek[$broodje] ?? 0) + 1;
+                }
+            }
+
+            if ($item->krentenbol) {
+                $perDag[$item->dag]['krentenbol'] = ($perDag[$item->dag]['krentenbol'] ?? 0) + 1;
+                $totaalWeek['krentenbol'] = ($totaalWeek['krentenbol'] ?? 0) + 1;
             }
 
             if ($item->vrijdagKeuze !== null && $item->vrijdagKeuze !== '') {
