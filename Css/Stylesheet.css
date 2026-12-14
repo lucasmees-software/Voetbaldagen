@@ -1,19 +1,30 @@
-/* Lettertype */
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap');
+/* Lettertypen */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&display=swap');
 
 /* Kleuren */
 :root {
-    --achtergrond: #0e0e16;
-    --vlak: #181824;
-    --vlak-licht: #222234;
-    --rand: #33334a;
-    --tekst: #ececf4;
-    --tekst-zacht: #a3a3bb;
-    --paars: #7c5cff;
-    --paars-licht: #a893ff;
-    --paars-donker: #5a3fd6;
-    --rood: #d64550;
-    color-scheme: dark;
+    --ink: #101811;
+    --groen: #0c3322;
+    --groen-licht: #e4efe7;
+    --geel: #ffd23f;
+    --rood: #c8102e;
+    --papier: #f1efe8;
+    --wit: #ffffff;
+    --lijn: #a8a391;
+    --lijn-zacht: #e0dccd;
+    --tekst-zacht: #4b554d;
+
+    --kop: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --tekst-font: 'Barlow', Arial, sans-serif;
+
+    /* Aliassen */
+    --paars: var(--groen);
+    --paars-licht: var(--geel);
+    --paars-donker: var(--ink);
+    --tekst: var(--ink);
+    --vlak: var(--wit);
+    --vlak-licht: #e7e4d8;
+    --rand: var(--lijn);
 }
 
 /* Basis */
@@ -21,67 +32,89 @@
     box-sizing: border-box;
 }
 
-body {
-    margin: 0;
-    font-family: 'Montserrat', Arial, sans-serif;
-    background: var(--achtergrond);
-    color: var(--tekst);
-    line-height: 1.6;
+html {
+    scroll-behavior: smooth;
 }
 
-/* Navigatie */
+body {
+    margin: 0;
+    background: var(--papier);
+    color: var(--ink);
+    font-family: var(--tekst-font);
+    font-size: 16px;
+    line-height: 1.55;
+}
+
+::selection {
+    background: var(--geel);
+    color: var(--ink);
+}
+
+:focus-visible {
+    outline: 3px solid var(--ink);
+    outline-offset: 2px;
+}
+
+.site-header :focus-visible,
+.topbar :focus-visible,
+.nav-bar :focus-visible {
+    outline-color: var(--geel);
+}
+
+@keyframes opkomen {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Header */
 .site-header {
-    background: var(--vlak);
-    border-bottom: 2px solid var(--paars);
+    background: var(--groen);
+    color: var(--wit);
+    border-bottom: 4px solid var(--geel);
 }
 
 .navbar {
-    max-width: 1100px;
+    max-width: 1240px;
     margin: 0 auto;
-    padding: 14px 20px;
+    padding: 0 32px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
 }
 
 .nav-logo {
-    color: white;
-    font-size: 20px;
-    font-weight: 800;
-    text-decoration: none;
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 0;
+    color: var(--wit);
+    font: 800 26px/1 var(--kop);
+    letter-spacing: 0.04em;
     text-transform: uppercase;
+    text-decoration: none;
+    white-space: nowrap;
 }
 
 .nav-logo span {
-    color: var(--paars-licht);
+    color: var(--geel);
 }
 
-.nav-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-}
-
-.nav-links a {
-    color: var(--tekst-zacht);
-    font-size: 12px;
-    font-weight: 700;
-    text-decoration: none;
-    text-transform: uppercase;
-    padding: 8px 12px;
-    border-bottom: 2px solid transparent;
-}
-
-.nav-links a:hover,
-.nav-links a.active {
-    color: white;
-    border-bottom-color: var(--paars);
+.nav-logo::before {
+    content: "";
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--wit);
+    border-radius: 50%;
+    background: linear-gradient(var(--wit), var(--wit)) center / 100% 3px no-repeat;
 }
 
 .nav-account {
+    order: 2;
+    margin-left: auto;
     display: flex;
+    align-items: center;
     gap: 8px;
 }
 
@@ -89,78 +122,181 @@ body {
     margin: 0;
 }
 
-/* Pagina */
-main {
-    max-width: 1100px;
-    margin: 30px auto;
-    padding: 35px;
-    background: var(--vlak);
-    border: 1px solid var(--rand);
-    border-radius: 6px;
+.nav-account button {
+    padding: 8px 16px;
+    background: transparent;
+    color: var(--wit);
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    font-size: 15px;
 }
 
-h1,
-h2,
-h3 {
-    color: white;
-    font-weight: 800;
+.nav-account button:hover {
+    background: var(--wit);
+    color: var(--groen);
+    border-color: var(--wit);
+}
+
+.nav-account > button:last-child:not(:first-child) {
+    background: var(--geel);
+    color: var(--ink);
+    border-color: var(--geel);
+}
+
+.nav-account > button:last-child:not(:first-child):hover {
+    background: var(--wit);
+    border-color: var(--wit);
+}
+
+.nav-links {
+    order: 3;
+    flex: 0 0 100%;
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.nav-links::-webkit-scrollbar {
+    display: none;
+}
+
+.nav-links a {
+    position: relative;
+    flex: none;
+    padding: 14px 16px 12px;
+    color: rgba(255, 255, 255, 0.78);
+    font: 600 16px/1 var(--kop);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: color 0.15s;
+}
+
+.nav-links a::after {
+    content: "";
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 0;
+    height: 4px;
+    background: var(--geel);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.2s;
+}
+
+.nav-links a:hover,
+.nav-links a.active {
+    color: var(--wit);
+}
+
+.nav-links a:hover::after,
+.nav-links a.active::after {
+    transform: scaleX(1);
+}
+
+/* Pagina */
+main {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 48px 32px 96px;
+    animation: opkomen 0.3s ease-out;
+}
+
+/* Koppen */
+h1 {
+    margin: 0 0 28px;
+    color: var(--ink);
+    font: 800 clamp(38px, 5.5vw, 64px)/0.95 var(--kop);
+    letter-spacing: 0.005em;
     text-transform: uppercase;
 }
 
-h1 {
-    font-size: 30px;
-    margin-top: 0;
+h1::before {
+    content: "38e editie - 30 aug t/m 3 sept 2027";
+    display: block;
+    width: fit-content;
+    margin-bottom: 16px;
+    padding: 6px 10px 5px;
+    background: var(--groen);
+    color: var(--geel);
+    font: 700 14px/1 var(--kop);
+    letter-spacing: 0.14em;
 }
 
 h1::after {
     content: "";
     display: block;
-    width: 50px;
     height: 4px;
-    margin-top: 10px;
-    background: var(--paars);
+    margin-top: 22px;
+    background: linear-gradient(90deg, var(--geel) 0 96px, var(--ink) 96px);
 }
 
 h2 {
-    font-size: 20px;
+    margin: 44px 0 14px;
+    padding-left: 14px;
+    border-left: 6px solid var(--geel);
+    font: 700 28px/1 var(--kop);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+h3 {
+    font: 700 20px/1.1 var(--kop);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+p {
+    color: #2a352d;
+}
+
+main > p {
+    max-width: 68ch;
 }
 
 main a {
-    color: var(--paars-licht);
+    color: var(--groen);
     font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--geel);
+    text-decoration-thickness: 3px;
+    text-underline-offset: 3px;
 }
 
 main a:hover {
-    color: white;
+    background: var(--geel);
+    color: var(--ink);
 }
 
-.midden,
-.melding {
+.midden {
     text-align: center;
 }
 
 .melding {
-    background: var(--vlak-licht);
-    border-left: 4px solid var(--paars);
-    padding: 10px;
+    max-width: 680px;
+    margin: 20px 0;
+    padding: 14px 18px;
+    background: var(--wit);
+    border-left: 6px solid var(--geel);
+    font-weight: 600;
 }
 
 /* Formulieren */
 form {
-    margin-top: 15px;
+    margin-top: 20px;
 }
 
 main form {
-    max-width: 600px;
+    max-width: 680px;
 }
 
 label {
     display: block;
-    margin: 12px 0 4px 0;
-    font-size: 13px;
-    font-weight: 700;
+    margin: 18px 0 6px;
+    font: 700 14px/1.2 var(--kop);
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: var(--tekst-zacht);
 }
 
 input[type="text"],
@@ -169,33 +305,100 @@ input[type="date"],
 input[type="number"],
 input[type="email"],
 input[type="password"],
+input[type="search"],
+input[type="datetime-local"],
 select,
 textarea {
     width: 100%;
-    padding: 10px;
-    background: var(--achtergrond);
-    color: var(--tekst);
-    border: 1px solid var(--rand);
-    border-radius: 4px;
-    font-family: inherit;
-    font-size: 14px;
+    margin: 0 0 4px;
+    padding: 11px 12px;
+    background: var(--wit);
+    color: var(--ink);
+    border: 2px solid var(--lijn);
+    border-radius: 2px;
+    font: 500 16px var(--tekst-font);
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+    border-color: var(--ink);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
     outline: none;
-    border-color: var(--paars);
+    border-color: var(--groen);
+    box-shadow: 0 0 0 3px var(--geel);
 }
 
-input[type="checkbox"] {
-    margin-right: 6px;
-    accent-color: var(--paars);
+input:user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+    border-color: var(--rood);
+}
+
+textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+select {
+    padding-right: 36px;
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1l5 5 5-5' fill='none' stroke='%23101811' stroke-width='2'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--groen);
+    cursor: pointer;
+}
+
+input[type="file"] {
+    max-width: 100%;
+    padding: 8px;
+    background: var(--wit);
+    border: 2px dashed var(--lijn);
+    font: 500 14px var(--tekst-font);
+}
+
+input[type="file"]::file-selector-button {
+    margin-right: 12px;
+    padding: 8px 14px;
+    background: var(--geel);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    font: 700 14px var(--kop);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+main form > label:has(input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 22px;
+    padding: 14px 16px;
+    background: var(--wit);
+    border: 2px solid var(--ink);
+    cursor: pointer;
+}
+
+small {
+    color: var(--tekst-zacht);
 }
 
 .formulier {
     max-width: 400px;
-    margin: 20px auto;
+    margin: 24px auto;
 }
 
 .verwijder {
@@ -206,156 +409,769 @@ input[type="checkbox"] {
 /* Knoppen */
 button,
 .button,
+.btn-link,
 input[type="submit"] {
-    background: var(--paars);
-    color: white;
-    border: none;
-    padding: 11px 20px;
-    border-radius: 4px;
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 1px;
+    display: inline-block;
+    padding: 12px 22px;
+    background: var(--geel);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: 2px;
+    font: 700 16px/1 var(--kop);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     text-decoration: none;
     cursor: pointer;
+    transition: background 0.15s, color 0.15s, transform 0.1s;
 }
 
 button:hover,
 .button:hover,
+.btn-link:hover,
 input[type="submit"]:hover {
-    background: var(--paars-donker);
+    background: var(--ink);
+    color: var(--geel);
+}
+
+button:active,
+.button:active,
+.btn-link:active,
+input[type="submit"]:active {
+    transform: translateY(1px);
 }
 
 input[type="submit"] {
-    margin-top: 15px;
+    margin-top: 24px;
 }
 
-.nav-account button,
-.nav-logout button {
-    background: transparent;
-    border: 2px solid var(--paars);
-    padding: 7px 14px;
+main a.button {
+    background: var(--geel);
+    color: var(--ink);
+    text-decoration: none;
 }
 
-.nav-account button:hover,
-.nav-logout button:hover {
-    background: var(--paars);
+main a.button:hover {
+    background: var(--ink);
+    color: var(--geel);
 }
 
-.verwijder button {
+.btn-secondary {
+    background: var(--wit);
+}
+
+/* Gevaar */
+.verwijder button,
+.btn-danger,
+button[name*="verwijder"],
+button[name*="ontkoppel"],
+button[name="wissen"] {
+    background: var(--wit);
+    color: var(--rood);
+    border-color: var(--rood);
+}
+
+.verwijder button:hover,
+.btn-danger:hover,
+button[name*="verwijder"]:hover,
+button[name*="ontkoppel"]:hover,
+button[name="wissen"]:hover {
     background: var(--rood);
-}
-
-.verwijder button:hover {
-    background: #a8323b;
+    color: var(--wit);
 }
 
 /* Tabellen */
 table {
     width: 100%;
+    margin: 28px 0;
     border-collapse: collapse;
-    margin: 15px 0;
+    background: var(--wit);
 }
 
 th {
-    background: var(--paars-donker);
-    color: white;
+    padding: 12px 14px;
+    background: var(--groen);
+    color: var(--wit);
+    border-bottom: 3px solid var(--geel);
     text-align: left;
-    padding: 14px 12px;
-    font-size: 12px;
-    letter-spacing: 1px;
+    font: 700 14px/1.2 var(--kop);
+    letter-spacing: 0.1em;
     text-transform: uppercase;
+    white-space: nowrap;
 }
 
 td {
-    padding: 12px;
-    border-bottom: 1px solid var(--rand);
-}
-
-tr:nth-child(even) td {
-    background: #1d1d2b;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--lijn-zacht);
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
 }
 
 tr:hover td {
-    background: var(--vlak-licht);
+    background: #fbf6dc;
+}
+
+tr:hover td:first-child {
+    box-shadow: inset 4px 0 0 var(--geel);
 }
 
 .teamrij {
     cursor: pointer;
 }
 
-/* Tips */
-body main p.tip {
-    background: var(--vlak-licht);
-    color: var(--tekst);
-    border-left: 4px solid var(--paars);
+td select {
+    width: auto;
+    min-width: 140px;
+    margin: 0;
+    padding: 7px 34px 7px 10px;
+    font-size: 15px;
 }
 
-/* Slepen */
+td form {
+    margin: 0;
+}
+
+/* Indelen */
 main .team {
-    background: var(--vlak-licht);
-    border: 2px solid var(--rand);
-    color: var(--tekst);
+    width: 230px;
+    min-height: 130px;
+    padding: 12px;
+    background: var(--wit);
+    border: 2px solid var(--ink);
+    border-radius: 0;
+    transition: background 0.15s;
+}
+
+main .team h2 {
+    margin: 0 0 12px;
+    padding: 0 0 8px;
+    border: 0;
+    border-bottom: 3px solid var(--groen);
+    font-size: 18px;
 }
 
 main .speler {
-    background: #2d2d44;
-    color: var(--tekst);
+    margin-bottom: 6px;
+    padding: 7px 10px;
+    background: var(--papier);
+    border: 0;
+    border-left: 4px solid var(--groen);
+    border-radius: 0;
+    font-size: 14px;
+    cursor: grab;
+}
+
+main .speler:active {
+    cursor: grabbing;
 }
 
 main .speler.keeper {
-    background: #5a4a14;
-    color: #ffe9a8;
+    background: var(--geel);
+    border-left-color: var(--ink);
 }
 
 main .team.over {
-    border-color: var(--paars);
-    background: #2a2450;
+    background: var(--groen-licht);
+    border-color: var(--groen);
+    outline: 3px solid var(--groen);
+}
+
+/* Broodjes tabs */
+main .totaal {
+    min-width: 150px;
+    padding: 10px 14px;
+    background: var(--wit);
+    border: 2px solid var(--ink);
+    border-top: 5px solid var(--groen);
+    border-radius: 0;
+}
+
+main .totaal b {
+    margin-bottom: 6px;
+    font: 700 17px/1.1 var(--kop);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+main .snel {
+    border-radius: 0;
+    border-left: 6px solid var(--geel);
+}
+
+main .tab {
+    background: var(--wit);
+    color: var(--ink);
+}
+
+main .tab:hover {
+    background: var(--geel);
+    color: var(--ink);
+}
+
+main .tab.actief {
+    background: var(--groen);
+    border-color: var(--groen);
+    color: var(--wit);
+}
+
+main .knop span {
+    padding: 7px 12px;
+    background: var(--wit);
+    border: 2px solid var(--lijn);
+    border-radius: 2px;
+    color: var(--ink);
+    font: 700 14px/1 var(--kop);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+main .knop input:checked + span {
+    background: var(--groen);
+    border-color: var(--groen);
+    color: var(--wit);
+}
+
+main .rij.klaar .status {
+    color: #1b7a3d;
+}
+
+main .rij.half .status {
+    color: var(--rood);
+}
+
+/* Scores */
+main td.score span {
+    font: 800 28px/1 var(--kop);
+}
+
+/* Inschrijven */
+main .csv-form {
+    background: var(--wit);
+    border: 2px dashed var(--lijn);
+    border-radius: 0;
 }
 
 /* Pop-up */
 .modal {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.75);
+    inset: 0;
+    z-index: 1000;
     justify-content: center;
     align-items: center;
-    z-index: 1000;
+    padding: 20px;
+    background: rgba(8, 20, 13, 0.82);
 }
 
 .modal-inhoud {
-    background: var(--vlak);
-    width: 420px;
-    max-width: 90%;
-    max-height: 90%;
+    width: 100%;
+    max-width: 440px;
+    max-height: 90vh;
     overflow-y: auto;
-    padding: 28px;
-    border: 1px solid var(--rand);
-    border-top: 5px solid var(--paars);
-    border-radius: 6px;
+    padding: 32px;
+    background: var(--wit);
+    border-top: 6px solid var(--geel);
 }
 
 .modal-inhoud h2 {
-    margin-top: 0;
+    margin: 0 0 16px;
 }
 
 .modal-inhoud button {
-    margin: 6px 6px 0 0;
+    margin: 8px 8px 0 0;
+}
+
+/* Broodjes pagina: header */
+.service-strip {
+    background: var(--ink);
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.service-strip-inner,
+.topbar-inner,
+.nav,
+.container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding-left: 32px;
+    padding-right: 32px;
+}
+
+.service-strip-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.service-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 28px;
+    font: 600 14px/1.3 var(--kop);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.select-pill {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.select-pill span:first-child {
+    color: var(--geel);
+    font: 800 18px/1 var(--kop);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.select-pill .sub {
+    color: rgba(255, 255, 255, 0.6);
+    font: 500 12px var(--tekst-font);
+}
+
+.topbar {
+    background: var(--groen);
+    color: var(--wit);
+}
+
+.topbar-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-top: 18px;
+    padding-bottom: 18px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    font: 800 30px/1 var(--kop);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.brand::before {
+    content: "";
+    flex: none;
+    width: 30px;
+    height: 30px;
+    margin-right: 12px;
+    border: 3px solid var(--wit);
+    border-radius: 50%;
+    background: linear-gradient(var(--wit), var(--wit)) center / 100% 3px no-repeat;
+}
+
+.brand-dot {
+    color: var(--geel);
+}
+
+.brand-tag {
+    margin-left: 14px;
+    padding: 5px 9px 4px;
+    background: var(--geel);
+    color: var(--ink);
+    font: 700 13px/1 var(--kop);
+    letter-spacing: 0.14em;
+}
+
+.matchday-pill {
+    padding: 8px 14px;
+    background: rgba(0, 0, 0, 0.2);
+    border-left: 4px solid var(--geel);
+    font: 600 16px/1.2 var(--kop);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.nav-bar {
+    background: var(--groen);
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    border-bottom: 4px solid var(--geel);
+}
+
+.nav {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.nav::-webkit-scrollbar {
+    display: none;
+}
+
+.nav a {
+    position: relative;
+    flex: none;
+    padding: 14px 16px 12px;
+    color: rgba(255, 255, 255, 0.78);
+    font: 600 16px/1 var(--kop);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: color 0.15s;
+}
+
+.nav a::after {
+    content: "";
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 0;
+    height: 4px;
+    background: var(--geel);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.2s;
+}
+
+.nav a:hover,
+.nav a.active {
+    color: var(--wit);
+}
+
+.nav a:hover::after,
+.nav a.active::after {
+    transform: scaleX(1);
+}
+
+/* Broodjes pagina: inhoud */
+.ball-layer {
+    display: none;
+}
+
+.container {
+    padding-top: 48px;
+    padding-bottom: 96px;
+    animation: opkomen 0.3s ease-out;
+}
+
+.alert-success,
+.alert-error {
+    max-width: 680px;
+    margin: 0 0 24px;
+    padding: 14px 18px;
+    background: var(--wit);
+    border-left: 6px solid var(--groen);
+    font-weight: 600;
+}
+
+.alert-error {
+    border-left-color: var(--rood);
+    color: var(--rood);
+}
+
+.hero-card {
+    margin-bottom: 28px;
+    padding: 32px;
+    background: var(--wit);
+    border: 2px solid var(--ink);
+}
+
+.hero-kicker {
+    width: fit-content;
+    margin-bottom: 16px;
+    padding: 6px 10px 5px;
+    background: var(--groen);
+    color: var(--geel);
+    font: 700 14px/1 var(--kop);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.hero-card h1 {
+    margin-bottom: 20px;
+}
+
+.hero-card h1::before {
+    content: none;
+}
+
+.uitleg {
+    max-width: 68ch;
+    margin: 0 0 8px;
+}
+
+.card {
+    margin-bottom: 24px;
+    padding: 28px 32px;
+    background: var(--wit);
+    border: 1px solid var(--lijn-zacht);
+    border-top: 4px solid var(--groen);
+}
+
+.card > h2:first-child {
+    margin-top: 0;
+}
+
+.form-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 16px;
+    max-width: none;
+    margin-top: 22px;
+}
+
+.form-group {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+
+.form-group:has(> button),
+.form-group:has(> .btn-link) {
+    flex: 0 0 auto;
+}
+
+.form-group label {
+    margin: 0 0 6px;
+}
+
+.form-row input,
+.form-row select {
+    margin: 0;
+}
+
+.weken-balk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--lijn-zacht);
+    color: var(--tekst-zacht);
+    font: 700 14px/1 var(--kop);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.weken-balk a {
+    padding: 6px 10px 5px;
+    border: 2px solid var(--ink);
+    color: var(--ink);
+    text-decoration: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.weken-balk a:hover {
+    background: var(--geel);
+}
+
+.menu-overzicht {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 20px;
+    color: var(--tekst-zacht);
+    font: 700 14px/1 var(--kop);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.badge {
+    display: inline-block;
+    padding: 5px 10px 4px;
+    background: var(--papier);
+    border-left: 4px solid var(--geel);
+    color: var(--ink);
+    font: 700 14px/1.1 var(--kop);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    margin-top: 8px;
+}
+
+.table-wrap table {
+    min-width: 640px;
+    margin: 0;
+}
+
+.checkbox-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font: 500 14px var(--tekst-font);
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.acties {
+    display: flex;
+    gap: 8px;
+}
+
+.acties button {
+    padding: 8px 14px;
+    font-size: 14px;
+}
+
+.totalen-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
+    margin-bottom: 8px;
+}
+
+.totalen-box {
+    padding: 14px 16px;
+    background: var(--wit);
+    border: 2px solid var(--ink);
+    border-top: 5px solid var(--groen);
+}
+
+.totalen-box h3 {
+    margin: 0 0 10px;
+    font-size: 18px;
+}
+
+.totalen-box ul,
+.totaal-week-lijst {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.totalen-box li {
+    padding: 5px 0;
+    border-bottom: 1px solid var(--lijn-zacht);
+    font-variant-numeric: tabular-nums;
+}
+
+.totalen-box li:last-child {
+    border-bottom: 0;
+}
+
+.totaal-week-lijst {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.totaal-week-lijst li {
+    padding: 9px 14px 8px;
+    background: var(--groen);
+    color: var(--wit);
+    font: 700 18px/1 var(--kop);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
 }
 
 /* Mobiel */
-@media (max-width: 700px) {
+@media (max-width: 800px) {
+    .navbar {
+        padding: 0 16px;
+    }
+
+    .nav-logo {
+        padding: 12px 0;
+        font-size: 20px;
+    }
+
+    .nav-logo::before {
+        width: 22px;
+        height: 22px;
+    }
+
+    .nav-account button {
+        padding: 7px 12px;
+        font-size: 13px;
+    }
+
+    .nav-links a {
+        padding: 13px 12px 11px;
+        font-size: 15px;
+    }
+
+    .nav-links a::after {
+        left: 12px;
+        right: 12px;
+    }
+
     main {
-        margin: 10px;
-        padding: 18px;
+        padding: 28px 16px 64px;
         overflow-x: auto;
     }
 
     table {
-        min-width: 500px;
+        min-width: 560px;
+    }
+
+    .modal-inhoud {
+        padding: 24px;
+    }
+
+    .service-items {
+        display: none;
+    }
+
+    .service-strip-inner,
+    .topbar-inner {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .nav {
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+
+    .container {
+        padding: 28px 16px 64px;
+    }
+
+    .brand {
+        font-size: 22px;
+    }
+
+    .brand::before {
+        width: 22px;
+        height: 22px;
+    }
+
+    .hero-card,
+    .card {
+        padding: 20px 16px;
+    }
+
+    .form-group {
+        flex-basis: 100%;
+    }
+}
+
+/* Printen */
+@media print {
+    .site-header,
+    .service-strip,
+    .topbar,
+    .nav-bar,
+    .modal {
+        display: none;
+    }
+
+    body {
+        background: var(--wit);
+    }
+}
+
+/* Rust */
+@media (prefers-reduced-motion: reduce) {
+    * {
+        animation: none !important;
+        transition: none !important;
     }
 }

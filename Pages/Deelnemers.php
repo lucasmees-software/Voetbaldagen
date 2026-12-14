@@ -70,8 +70,7 @@ $lijst = $deelnemers->ophalen();
 <head>
     <meta charset="UTF-8">
     <title>Deelnemers</title>
-    <link rel="stylesheet" href="../Css/Stylesheet.css">
-</head>
+<link rel="stylesheet" href="../Css/Stylesheet.css?v=10"></head>
 <body>
 <?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
 
