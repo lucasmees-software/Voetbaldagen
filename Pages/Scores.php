@@ -223,99 +223,117 @@ foreach ($stmt->fetchAll() as $rij) {
 </head>
 
 <body>
-    <?php include('../Includes/Navigatie.php') ?>
 
-    <main>
-        <h1>Scores</h1>
+    <body>
+        <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
 
-        <?php if ($melding != '') { ?>
-            <p style="font-weight:bold;"><?= htmlspecialchars($melding) ?></p>
-        <?php } ?>
+        <div class="service-strip">
+            <div class="service-strip-inner">
+                <div class="service-items">
+                    <span>Toernooi-lunch geregeld</span>
+                    <span>Ma–do max. 2 broodjes (of 1 + krentenbol)</span>
+                    <span>Vrijdag 1 broodje + snack</span>
+                </div>
+                <div class="select-pill">
+                    <span>Voetbaldagen.</span>
+                    <span class="sub">Clubhuis &amp; Kantineservice</span>
+                </div>
+            </div>
+        </div>
+        <?php include('../Includes/Navigatie.php') ?>
 
-        <form class="veld-form" action="Scores.php" method="get">
-            <label for="veld_id">Veld</label>
-            <select id="veld_id" name="veld_id" onchange="this.form.submit()">
-                <?php foreach ($velden as $veld) { ?>
-                    <option value="<?= $veld['veld_id'] ?>" <?= $veld['veld_id'] == $veld_id ? 'selected' : '' ?>>
-                        <?= htmlspecialchars($veld['naam']) ?>
-                    </option>
-                <?php } ?>
-                <option value="0" <?= $veld_id == 0 ? 'selected' : '' ?>>Geen veld</option>
-            </select>
-        </form>
+        <main>
+            <h1>Scores</h1>
 
-        <?php if (count($wedstrijden) == 0) { ?>
-            <p>Geen wedstrijden op dit veld. Plan ze op de pagina <a href="Wedstrijden.php">Wedstrijden</a>.</p>
-        <?php } else { ?>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Tijd</th>
-                        <th>Toernooi</th>
-                        <th>Thuis</th>
-                        <th>Score</th>
-                        <th>Uit</th>
-                        <th>Status</th>
-                        <th>Acties</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($wedstrijden as $w) {
-                        $id = $w['wedstrijd_id'];
-                        $versie = $w['score_versie'];
-                        $status = $w['status'];
-                    ?>
-                        <tr>
-                            <td><?= $w['gepland_vanaf'] ? date('d-m H:i', strtotime($w['gepland_vanaf'])) : '-' ?></td>
-                            <td><?= htmlspecialchars($w['toernooi']) ?></td>
-                            <td><?= htmlspecialchars($w['thuis']) ?></td>
+            <?php if ($melding != '') { ?>
+                <p style="font-weight:bold;"><?= htmlspecialchars($melding) ?></p>
+            <?php } ?>
 
-                            <td class="score">
-                                <?php if ($status == 'LIVE') {
-                                    knop($id, $versie, $veld_id, 'min', 'thuis', '-');
-                                    echo '<span>' . $w['score_thuis'] . '</span>';
-                                    knop($id, $versie, $veld_id, 'plus', 'thuis', '+');
-                                    echo ' : ';
-                                    knop($id, $versie, $veld_id, 'min', 'uit', '-');
-                                    echo '<span>' . $w['score_uit'] . '</span>';
-                                    knop($id, $versie, $veld_id, 'plus', 'uit', '+');
-                                } elseif ($w['score_thuis'] !== null) {
-                                    echo '<span>' . $w['score_thuis'] . '</span> : <span>' . $w['score_uit'] . '</span>';
-                                } else {
-                                    echo '-';
-                                } ?>
-                            </td>
-                            <td><?= htmlspecialchars($w['uit']) ?></td>
-                            <td><?= $status ?></td>
-                            <td>
-                                <?php
-                                if ($status == 'GEPLAND') {
-                                    knop($id, $versie, $veld_id, 'start', '', 'Start');
-                                    knop($id, $versie, $veld_id, 'annuleren', '', 'Annuleren');
-                                } elseif ($status == 'LIVE') {
-                                    knop($id, $versie, $veld_id, 'afronden', '', 'Afronden');
-                                    knop($id, $versie, $veld_id, 'annuleren', '', 'Annuleren');
-                                }
-                                ?>
-
-                                <?php if (isset($geschiedenis[$id])) { ?>
-                                    <details>
-                                        <summary>Geschiedenis</summary>
-                                        <?php foreach (array_slice($geschiedenis[$id], 0, 10) as $g) { ?>
-                                            <div>
-                                                <?= date('H:i:s', strtotime($g['gewijzigd_op'])) ?>
-                                                - <?= $g['score_thuis_na'] ?>:<?= $g['score_uit_na'] ?>
-                                                (<?= htmlspecialchars($g['opmerking']) ?>)
-                                            </div>
-                                        <?php } ?>
-                                    </details>
-                                <?php } ?>
-                            </td>
-                        </tr>
+            <form class="veld-form" action="Scores.php" method="get">
+                <label for="veld_id">Veld</label>
+                <select id="veld_id" name="veld_id" onchange="this.form.submit()">
+                    <?php foreach ($velden as $veld) { ?>
+                        <option value="<?= $veld['veld_id'] ?>" <?= $veld['veld_id'] == $veld_id ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($veld['naam']) ?>
+                        </option>
                     <?php } ?>
-                </tbody>
-            </table>
-        <?php } ?>
-    </main>
-</body>
+                    <option value="0" <?= $veld_id == 0 ? 'selected' : '' ?>>Geen veld</option>
+                </select>
+            </form>
+
+            <?php if (count($wedstrijden) == 0) { ?>
+                <p>Geen wedstrijden op dit veld. Plan ze op de pagina <a href="Wedstrijden.php">Wedstrijden</a>.</p>
+            <?php } else { ?>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Tijd</th>
+                            <th>Toernooi</th>
+                            <th>Thuis</th>
+                            <th>Score</th>
+                            <th>Uit</th>
+                            <th>Status</th>
+                            <th>Acties</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($wedstrijden as $w) {
+                            $id = $w['wedstrijd_id'];
+                            $versie = $w['score_versie'];
+                            $status = $w['status'];
+                        ?>
+                            <tr>
+                                <td><?= $w['gepland_vanaf'] ? date('d-m H:i', strtotime($w['gepland_vanaf'])) : '-' ?></td>
+                                <td><?= htmlspecialchars($w['toernooi']) ?></td>
+                                <td><?= htmlspecialchars($w['thuis']) ?></td>
+
+                                <td class="score">
+                                    <?php if ($status == 'LIVE') {
+                                        knop($id, $versie, $veld_id, 'min', 'thuis', '-');
+                                        echo '<span>' . $w['score_thuis'] . '</span>';
+                                        knop($id, $versie, $veld_id, 'plus', 'thuis', '+');
+                                        echo ' : ';
+                                        knop($id, $versie, $veld_id, 'min', 'uit', '-');
+                                        echo '<span>' . $w['score_uit'] . '</span>';
+                                        knop($id, $versie, $veld_id, 'plus', 'uit', '+');
+                                    } elseif ($w['score_thuis'] !== null) {
+                                        echo '<span>' . $w['score_thuis'] . '</span> : <span>' . $w['score_uit'] . '</span>';
+                                    } else {
+                                        echo '-';
+                                    } ?>
+                                </td>
+                                <td><?= htmlspecialchars($w['uit']) ?></td>
+                                <td><?= $status ?></td>
+                                <td>
+                                    <?php
+                                    if ($status == 'GEPLAND') {
+                                        knop($id, $versie, $veld_id, 'start', '', 'Start');
+                                        knop($id, $versie, $veld_id, 'annuleren', '', 'Annuleren');
+                                    } elseif ($status == 'LIVE') {
+                                        knop($id, $versie, $veld_id, 'afronden', '', 'Afronden');
+                                        knop($id, $versie, $veld_id, 'annuleren', '', 'Annuleren');
+                                    }
+                                    ?>
+
+                                    <?php if (isset($geschiedenis[$id])) { ?>
+                                        <details>
+                                            <summary>Geschiedenis</summary>
+                                            <?php foreach (array_slice($geschiedenis[$id], 0, 10) as $g) { ?>
+                                                <div>
+                                                    <?= date('H:i:s', strtotime($g['gewijzigd_op'])) ?>
+                                                    - <?= $g['score_thuis_na'] ?>:<?= $g['score_uit_na'] ?>
+                                                    (<?= htmlspecialchars($g['opmerking']) ?>)
+                                                </div>
+                                            <?php } ?>
+                                        </details>
+                                    <?php } ?>
+                                </td>
+                            </tr>
+                        <?php } ?>
+                    </tbody>
+                </table>
+            <?php } ?>
+        </main>
+    </body>
+
 </html>

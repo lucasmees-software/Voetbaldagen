@@ -22,7 +22,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             error_log($e->getMessage());
             $melding = 'Deze deelnemer kan niet worden verwijderd.';
         }
-    } elseif (in_array($actie, ['toevoegen', 'aanpassen'], true)
+    } elseif (
+        in_array($actie, ['toevoegen', 'aanpassen'], true)
         && tekstVeld($_POST, 'roepnaam') !== ''
         && tekstVeld($_POST, 'achternaam') !== ''
         && ($actie === 'toevoegen' || $id > 0)
@@ -67,86 +68,106 @@ $lijst = $deelnemers->ophalen();
 ?>
 <!DOCTYPE html>
 <html lang="nl">
+
 <head>
     <meta charset="UTF-8">
     <title>Deelnemers</title>
-<link rel="stylesheet" href="../Css/Stylesheet.css?v=10"></head>
+    <link rel="stylesheet" href="../Css/Stylesheet.css?v=10">
+</head>
+
 <body>
-<?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
+    <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
 
-<main>
-    <h1><?= $bewerk ? 'Deelnemer aanpassen' : 'Deelnemers' ?></h1>
+    <div class="service-strip">
+        <div class="service-strip-inner">
+            <div class="service-items">
+                <span>Toernooi-lunch geregeld</span>
+                <span>Ma–do max. 2 broodjes (of 1 + krentenbol)</span>
+                <span>Vrijdag 1 broodje + snack</span>
+            </div>
+            <div class="select-pill">
+                <span>Voetbaldagen.</span>
+                <span class="sub">Clubhuis &amp; Kantineservice</span>
+            </div>
+        </div>
+    </div>
 
-    <?php if ($melding !== ''): ?>
-        <p class="melding"><?= h($melding) ?></p>
-    <?php endif; ?>
+    <?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
 
-    <?php if (!empty($_SESSION['account_id'])): ?>
-        <form method="post" class="formulier">
-            <?php csrfVeld(); ?>
-            <input type="hidden" name="actie" value="<?= $bewerk ? 'aanpassen' : 'toevoegen' ?>">
-            <input type="hidden" name="deelnemer_id" value="<?= h($bewerk['deelnemer_id'] ?? '') ?>">
+    <main>
+        <h1><?= $bewerk ? 'Deelnemer aanpassen' : 'Deelnemers' ?></h1>
 
-            <label>Roepnaam *</label>
-            <input type="text" name="roepnaam" maxlength="100" value="<?= h($bewerk['roepnaam'] ?? '') ?>" required>
+        <?php if ($melding !== ''): ?>
+            <p class="melding"><?= h($melding) ?></p>
+        <?php endif; ?>
 
-            <label>Voorvoegsel</label>
-            <input type="text" name="voorvoegsel" maxlength="40" value="<?= h($bewerk['voorvoegsel'] ?? '') ?>">
+        <?php if (!empty($_SESSION['account_id'])): ?>
+            <form method="post" class="formulier">
+                <?php csrfVeld(); ?>
+                <input type="hidden" name="actie" value="<?= $bewerk ? 'aanpassen' : 'toevoegen' ?>">
+                <input type="hidden" name="deelnemer_id" value="<?= h($bewerk['deelnemer_id'] ?? '') ?>">
 
-            <label>Achternaam *</label>
-            <input type="text" name="achternaam" maxlength="120" value="<?= h($bewerk['achternaam'] ?? '') ?>" required>
+                <label>Roepnaam *</label>
+                <input type="text" name="roepnaam" maxlength="100" value="<?= h($bewerk['roepnaam'] ?? '') ?>" required>
 
-            <label>Geboortedatum</label>
-            <input type="date" name="geboortedatum" value="<?= h($bewerk['geboortedatum'] ?? '') ?>">
+                <label>Voorvoegsel</label>
+                <input type="text" name="voorvoegsel" maxlength="40" value="<?= h($bewerk['voorvoegsel'] ?? '') ?>">
 
-            <label>Woonplaats</label>
-            <input type="text" name="woonplaats" maxlength="120" value="<?= h($bewerk['woonplaats'] ?? '') ?>">
+                <label>Achternaam *</label>
+                <input type="text" name="achternaam" maxlength="120" value="<?= h($bewerk['achternaam'] ?? '') ?>" required>
 
-            <label>Telefoon</label>
-            <input type="text" name="telefoon" maxlength="35" value="<?= h($bewerk['telefoon'] ?? '') ?>">
+                <label>Geboortedatum</label>
+                <input type="date" name="geboortedatum" value="<?= h($bewerk['geboortedatum'] ?? '') ?>">
 
-            <button type="submit"><?= $bewerk ? 'Wijzigingen opslaan' : 'Opslaan' ?></button>
-            <?php if ($bewerk): ?>
-                <a href="Deelnemers.php">Annuleren</a>
-            <?php endif; ?>
-        </form>
-    <?php else: ?>
-        <p>Log in om deelnemers toe te voegen, aan te passen of te verwijderen.</p>
-    <?php endif; ?>
+                <label>Woonplaats</label>
+                <input type="text" name="woonplaats" maxlength="120" value="<?= h($bewerk['woonplaats'] ?? '') ?>">
 
-    <h2>Alle deelnemers</h2>
-    <table>
-        <thead>
-            <tr>
-                <th>Naam</th>
-                <th>Geboortedatum</th>
-                <th>Woonplaats</th>
-                <th>Telefoon</th>
-                <?php if (!empty($_SESSION['account_id'])): ?><th></th><?php endif; ?>
-            </tr>
-        </thead>
-        <tbody>
-        <?php foreach ($lijst as $deelnemer): ?>
-            <tr>
-                <td><?= h(trim($deelnemer['roepnaam'] . ' ' . ($deelnemer['voorvoegsel'] ?? '') . ' ' . $deelnemer['achternaam'])) ?></td>
-                <td><?= h($deelnemer['geboortedatum'] ?? '') ?></td>
-                <td><?= h($deelnemer['woonplaats'] ?? '') ?></td>
-                <td><?= h($deelnemer['telefoon'] ?? '') ?></td>
-                <?php if (!empty($_SESSION['account_id'])): ?>
-                    <td>
-                        <a href="Deelnemers.php?bewerk=<?= (int) $deelnemer['deelnemer_id'] ?>">Aanpassen</a>
-                        <form method="post" class="verwijder">
-                            <?php csrfVeld(); ?>
-                            <input type="hidden" name="actie" value="verwijderen">
-                            <input type="hidden" name="deelnemer_id" value="<?= (int) $deelnemer['deelnemer_id'] ?>">
-                            <button type="submit" onclick="return confirm('Weet je zeker dat je deze deelnemer wilt verwijderen?')">Verwijderen</button>
-                        </form>
-                    </td>
+                <label>Telefoon</label>
+                <input type="text" name="telefoon" maxlength="35" value="<?= h($bewerk['telefoon'] ?? '') ?>">
+
+                <button type="submit"><?= $bewerk ? 'Wijzigingen opslaan' : 'Opslaan' ?></button>
+                <?php if ($bewerk): ?>
+                    <a href="Deelnemers.php">Annuleren</a>
                 <?php endif; ?>
-            </tr>
-        <?php endforeach; ?>
-        </tbody>
-    </table>
-</main>
+            </form>
+        <?php else: ?>
+            <p>Log in om deelnemers toe te voegen, aan te passen of te verwijderen.</p>
+        <?php endif; ?>
+
+        <h2>Alle deelnemers</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Naam</th>
+                    <th>Geboortedatum</th>
+                    <th>Woonplaats</th>
+                    <th>Telefoon</th>
+                    <?php if (!empty($_SESSION['account_id'])): ?><th></th><?php endif; ?>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($lijst as $deelnemer): ?>
+                    <tr>
+                        <td><?= h(trim($deelnemer['roepnaam'] . ' ' . ($deelnemer['voorvoegsel'] ?? '') . ' ' . $deelnemer['achternaam'])) ?></td>
+                        <td><?= h($deelnemer['geboortedatum'] ?? '') ?></td>
+                        <td><?= h($deelnemer['woonplaats'] ?? '') ?></td>
+                        <td><?= h($deelnemer['telefoon'] ?? '') ?></td>
+                        <?php if (!empty($_SESSION['account_id'])): ?>
+                            <td>
+                                <a href="Deelnemers.php?bewerk=<?= (int) $deelnemer['deelnemer_id'] ?>">Aanpassen</a>
+                                <form method="post" class="verwijder">
+                                    <?php csrfVeld(); ?>
+                                    <input type="hidden" name="actie" value="verwijderen">
+                                    <input type="hidden" name="deelnemer_id" value="<?= (int) $deelnemer['deelnemer_id'] ?>">
+                                    <button type="submit" onclick="return confirm('Weet je zeker dat je deze deelnemer wilt verwijderen?')">Verwijderen</button>
+                                </form>
+                            </td>
+                        <?php endif; ?>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </main>
 </body>
+
 </html>

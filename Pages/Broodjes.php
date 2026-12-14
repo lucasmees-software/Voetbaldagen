@@ -123,10 +123,6 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
 
     <header class="topbar">
         <div class="topbar-inner">
-            <div class="brand">
-                <span>voetbaldagen</span><span class="brand-dot">.</span>
-                <span class="brand-tag">Broodjesoverzicht</span>
-            </div>
             <div class="matchday-pill">
                 Speeldag: <?= htmlspecialchars(ucfirst($geselecteerdeDag), ENT_QUOTES, 'UTF-8') ?> • Week <?= htmlspecialchars($weekStart, ENT_QUOTES, 'UTF-8') ?>
             </div>

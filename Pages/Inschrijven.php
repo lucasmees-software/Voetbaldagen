@@ -76,8 +76,18 @@ if (isset($_POST['csv_versturen'])) {
                 $stmt = $pdo->prepare("INSERT INTO deelnemer
                     (roepnaam, voorvoegsel, achternaam, geboortedatum, woonplaats, telefoon, geslacht, adres, postcode, telefoon2)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $stmt->execute([$roepnaam, $voorvoegsel, $achternaam, $geboortedatum, $woonplaats,
-                    $telefoon, $geslacht, $adres, $postcode, $telefoon2]);
+                $stmt->execute([
+                    $roepnaam,
+                    $voorvoegsel,
+                    $achternaam,
+                    $geboortedatum,
+                    $woonplaats,
+                    $telefoon,
+                    $geslacht,
+                    $adres,
+                    $postcode,
+                    $telefoon2
+                ]);
                 $deelnemer_id = $pdo->lastInsertId();
             }
 
@@ -145,6 +155,21 @@ if (isset($_POST['csv_versturen'])) {
 </head>
 
 <body>
+    <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
+
+    <div class="service-strip">
+        <div class="service-strip-inner">
+            <div class="service-items">
+                <span>Toernooi-lunch geregeld</span>
+                <span>Ma–do max. 2 broodjes (of 1 + krentenbol)</span>
+                <span>Vrijdag 1 broodje + snack</span>
+            </div>
+            <div class="select-pill">
+                <span>Voetbaldagen.</span>
+                <span class="sub">Clubhuis &amp; Kantineservice</span>
+            </div>
+        </div>
+    </div>
     <?php include('../Includes/Navigatie.php') ?>
 
     <main>
@@ -270,4 +295,5 @@ if (isset($_POST['csv_versturen'])) {
     </main>
 
 </body>
+
 </html>

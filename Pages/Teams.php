@@ -67,6 +67,22 @@ $ingelogd = !empty($_SESSION['account_id']);
     <link rel="stylesheet" href="../Css/Stylesheet.css">
 </head>
 <body>
+    <body>
+        <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
+
+    <div class="service-strip">
+        <div class="service-strip-inner">
+            <div class="service-items">
+                <span>Toernooi-lunch geregeld</span>
+                <span>Ma–do max. 2 broodjes (of 1 + krentenbol)</span>
+                <span>Vrijdag 1 broodje + snack</span>
+            </div>
+            <div class="select-pill">
+                <span>Voetbaldagen.</span>
+                <span class="sub">Clubhuis &amp; Kantineservice</span>
+            </div>
+        </div>
+    </div>
 <?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
 
 <main>
