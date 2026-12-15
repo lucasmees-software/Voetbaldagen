@@ -1,4 +1,8 @@
 <?php
+require_once __DIR__ . '/../Includes/Beveiliging.php';
+vereistInloggen();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
+
 // Verbinding
 require_once '../Database/Connection.php';
 

@@ -1,6 +1,16 @@
 <?php
+require_once __DIR__ . '/../Includes/Beveiliging.php';
+vereistInloggen();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
+
 // Verbinding
-require_once '../Database/Connection.php';
+require_once __DIR__ . '/../Database/Connection.php';
+require_once __DIR__ . '/../Classes/BestandsOpslag.php';
+$opslag = new BestandsOpslag();
+$extraData = $opslag->lees();
+$lidnummerKoppelingen = $extraData['lidnummers'] ?? [];
+$nieuweLidnummerKoppelingen = $lidnummerKoppelingen;
+$lidnummerControles = $extraData['lidnummer_controles'] ?? [];
 // $pdo = $db;
 
 // Resultaten
@@ -34,10 +44,11 @@ function leegIsNull($tekst)
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    controleerCsrf();
 
     $testModus = isset($_POST['testmodus']);
 
-    if (!isset($_FILES['csvbestand']) || $_FILES['csvbestand']['error'] !== UPLOAD_ERR_OK) {
+    if (!isset($_FILES['csvbestand']) || $_FILES['csvbestand']['error'] !== UPLOAD_ERR_OK || (int)($_FILES['csvbestand']['size'] ?? 0) > 5000000) {
         $melding = 'Upload mislukt. Kies een CSV-bestand.';
     } else {
         // Editie
@@ -72,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $melding = 'Deze kolommen ontbreken in je CSV: ' . implode(', ', $ontbreekt);
             } else {
                 $regelNummer = 1;
+                $gezienInBestand = [];
 
                 // Regels
                 while (($rij = fgetcsv($bestand, 0, $scheiding, '"', '\\')) !== false) {
@@ -96,6 +108,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $achternaam    = trim($data['achternaam']);
                     $geboortedatum = maakDatum($data['geboortedatum']);
                     $naam          = $roepnaam . ' ' . $achternaam;
+                    $lidnummerTekst = trim((string) ($data['lidnummer'] ?? $data['lidnummer_oud'] ?? $data['oud_lidnummer'] ?? ''));
+                    $extraNummers = preg_split('/[|,;\s]+/', trim((string) ($data['oude_lidnummers'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    if ($lidnummerTekst !== '') $extraNummers[] = $lidnummerTekst;
+                    $extraNummers = array_values(array_unique(array_filter(array_map('trim', $extraNummers))));
 
                     // Controle
                     if ($roepnaam == '' || $achternaam == '' || $geboortedatum === null) {
@@ -103,6 +119,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $aantalFout++;
                         continue;
                     }
+
+                    $identiteit = mb_strtolower(trim($roepnaam . '|' . ($data['voorvoegsel'] ?? '') . '|' . $achternaam . '|' . $geboortedatum));
+                    if (isset($gezienInBestand[$identiteit])) {
+                        $resultaten[] = [$regelNummer, $naam, 'Dubbele regel in dit CSV-bestand; overgeslagen', 'oranje'];
+                        $aantalDubbel++;
+                        continue;
+                    }
+                    $gezienInBestand[$identiteit] = true;
 
                     // Optioneel
                     $voorvoegsel = leegIsNull($data['voorvoegsel'] ?? '');
@@ -132,11 +156,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         // Transactie
                         $pdo->beginTransaction();
 
-                        // Bestaat al?
-                        $stmt = $pdo->prepare("SELECT deelnemer_id FROM deelnemer
-                                               WHERE roepnaam = ? AND achternaam = ? AND geboortedatum = ?");
-                        $stmt->execute([$roepnaam, $achternaam, $geboortedatum]);
-                        $bestaand = $stmt->fetch();
+                        // Bestaand lidnummer eerst controleren
+                        $bestaand = null;
+                        foreach ($extraNummers as $nummer) {
+                            if (isset($lidnummerKoppelingen[$nummer])) {
+                                $gekoppeldId = (int) $lidnummerKoppelingen[$nummer];
+                                $check = $pdo->prepare("SELECT deelnemer_id, roepnaam, voorvoegsel, achternaam, geboortedatum FROM deelnemer WHERE deelnemer_id = ?");
+                                $check->execute([$gekoppeldId]);
+                                $kandidaat = $check->fetch();
+                                if ($kandidaat && $kandidaat['geboortedatum'] === $geboortedatum && mb_strtolower(trim($kandidaat['roepnaam'])) === mb_strtolower($roepnaam) && mb_strtolower(trim($kandidaat['achternaam'])) === mb_strtolower($achternaam)) {
+                                    $bestaand = $kandidaat;
+                                } elseif ($kandidaat) {
+                                    $pdo->rollBack();
+                                    $controleId = hash('sha256', $nummer . '|' . $naam . '|' . $geboortedatum);
+                                    $lidnummerControles[$controleId] = [
+                                        'lidnummer' => $nummer,
+                                        'roepnaam' => $roepnaam,
+                                        'voorvoegsel' => $voorvoegsel ?? '',
+                                        'achternaam' => $achternaam,
+                                        'geboortedatum' => $geboortedatum,
+                                        'gekoppeld_deelnemer_id' => $gekoppeldId,
+                                        'gevonden_op' => date('Y-m-d H:i:s'),
+                                    ];
+                                    $resultaten[] = [$regelNummer, $naam, 'Controle nodig: dit lidnummer is aan andere gegevens gekoppeld', 'oranje'];
+                                    $aantalDubbel++;
+                                    continue 2;
+                                }
+                                break;
+                            }
+                        }
+
+                        // Anders zoeken op volledige identiteit
+                        if (!$bestaand) {
+                            $stmt = $pdo->prepare("SELECT deelnemer_id, roepnaam, voorvoegsel, achternaam, geboortedatum FROM deelnemer
+                                WHERE LOWER(roepnaam) = LOWER(?) AND LOWER(COALESCE(voorvoegsel, '')) = LOWER(?)
+                                AND LOWER(achternaam) = LOWER(?) AND geboortedatum = ? LIMIT 2");
+                            $stmt->execute([$roepnaam, (string) ($voorvoegsel ?? ''), $achternaam, $geboortedatum]);
+                            $kandidaten = $stmt->fetchAll();
+                            if (count($kandidaten) > 1) {
+                                $pdo->rollBack();
+                                $resultaten[] = [$regelNummer, $naam, 'Controle nodig: meerdere deelnemers komen overeen', 'oranje'];
+                                $aantalDubbel++;
+                                continue;
+                            }
+                            $bestaand = $kandidaten[0] ?? null;
+                        }
 
                         if ($bestaand) {
                             $deelnemer_id = $bestaand['deelnemer_id'];
@@ -166,13 +230,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $pdo->rollBack();
                         } else {
                             $pdo->commit();
+                            foreach ($extraNummers as $nummer) {
+                                if (!isset($nieuweLidnummerKoppelingen[$nummer]) || (int) $nieuweLidnummerKoppelingen[$nummer] === (int) $deelnemer_id) {
+                                    $nieuweLidnummerKoppelingen[$nummer] = (int) $deelnemer_id;
+                                }
+                            }
                         }
 
                         if ($soort == 'nieuw') {
                             $resultaten[] = [$regelNummer, $naam, 'Nieuwe deelnemer + inschrijving', 'groen'];
                             $aantalNieuw++;
                         } else {
-                            $resultaten[] = [$regelNummer, $naam, 'Deelnemer bestond al, inschrijving toegevoegd', 'blauw'];
+                            $resultaten[] = [$regelNummer, $naam, 'Bestaande deelnemer gekoppeld; inschrijving toegevoegd', 'blauw'];
                             $aantalBestaand++;
                         }
 
@@ -192,6 +261,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             fclose($bestand);
+            if (!$testModus && ($nieuweLidnummerKoppelingen !== $lidnummerKoppelingen || $lidnummerControles !== ($extraData['lidnummer_controles'] ?? []))) {
+                $extraData['lidnummers'] = $nieuweLidnummerKoppelingen;
+                $extraData['lidnummer_controles'] = $lidnummerControles;
+                try {
+                    $opslag->schrijf($extraData);
+                } catch (Throwable $e) {
+                    error_log('Lidnummeropslag: ' . $e->getMessage());
+                    $melding = 'De import is uitgevoerd, maar de historische lidnummers of controlepunten konden niet worden opgeslagen. Controleer de map data.';
+                }
+            }
         }
     }
 }
@@ -220,18 +299,23 @@ $kleuren = [
     <main>
         <h1>CSV importeren</h1>
 
-        <p style="max-width: 640px;">
-            Upload hier het CSV-bestand met inschrijvingen. Zet het vinkje bij "Alleen testen" om eerst te zien
-            wat er gebeurt, zonder dat er iets wordt opgeslagen.
+        <p class="page-intro">
+            Importeer hier het CSV-bestand uit het bestaande inschrijfsysteem. Deelnemers komen na de controle in de database.
         </p>
+        <div class="notice notice-info">
+            <strong>Veilig importeren</strong><br>
+            Laat "Alleen testen" aangevinkt om eerst te controleren. Pas als het resultaat klopt, haal je het vinkje weg en voer je de import opnieuw uit.
+            De import herkent minimaal roepnaam, achternaam en geboortedatum. Historische lidnummers kunnen worden meegegeven als lidnummer of oude_lidnummers. Conflicten kun je controleren op de pagina Lidnummers.
+        </div>
 
         <form action="ImportCsv.php" method="post" enctype="multipart/form-data">
+            <?php csrfVeld(); ?>
             <label for="csvbestand">CSV-bestand</label>
             <input type="file" id="csvbestand" name="csvbestand" accept=".csv" required>
 
             <label>
                 <input type="checkbox" name="testmodus" value="1" checked>
-                Alleen testen (niets opslaan)
+                Alleen testen — niets opslaan
             </label>
 
             <input type="submit" value="Importeren">

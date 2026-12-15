@@ -1,4 +1,8 @@
 <?php
+require_once __DIR__ . '/../Includes/Beveiliging.php';
+vereistInloggen();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
+
 // Verbinding
 require_once '../Database/Connection.php';
 
@@ -19,10 +23,11 @@ if (isset($_POST['team_maken'])) {
         $wedstrijdteam_id = $pdo->lastInsertId();
 
         // Spelers
-        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer (editie_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
-                               SELECT editie_id, basisteam_id, inschrijving_id, ?
-                               FROM basisteam_deelnemer WHERE editie_id = ? AND basisteam_id = ?");
-        $stmt->execute([$wedstrijdteam_id, $editie_id, $_POST['basisteam_id']]);
+        $stmt = $pdo->prepare("INSERT INTO wedstrijdteam_deelnemer
+            (editie_id, editie_toernooi_id, basisteam_id, inschrijving_id, wedstrijdteam_id)
+            SELECT editie_id, ?, basisteam_id, inschrijving_id, ?
+            FROM basisteam_deelnemer WHERE editie_id = ? AND basisteam_id = ?");
+        $stmt->execute([(int) $_POST['editie_toernooi_id'], $wedstrijdteam_id, $editie_id, (int) $_POST['basisteam_id']]);
 
         $pdo->commit();
         $melding = 'Team gekoppeld.';

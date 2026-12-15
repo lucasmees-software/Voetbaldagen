@@ -61,3 +61,13 @@ function vereistInloggen(): void
         exit;
     }
 }
+
+function vereistRol(array $rollen): void
+{
+    vereistInloggen();
+    $rol = $_SESSION['account_rol'] ?? '';
+    if (!in_array($rol, $rollen, true)) {
+        http_response_code(403);
+        exit('Je hebt geen toegang tot deze pagina.');
+    }
+}

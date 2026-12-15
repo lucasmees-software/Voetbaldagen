@@ -1,59 +1,65 @@
 <?php
-
 require_once __DIR__ . '/../Database/Connection.php';
 
 class Account
 {
-    private function connection(): PDO
+    private function db(): PDO
     {
         global $pdo;
         return $pdo;
     }
 
-    // kijken of er een acc is met deze email
-    public function emailBestaat($email)
+    public function emailBestaat(string $email): bool
     {
-        $stmt = $this->connection()->prepare("SELECT account_id FROM account WHERE email = :email");
-        $stmt->execute(['email' => trim($email)]);
-        return $stmt->fetch() ? true : false;
+        $stmt = $this->db()->prepare('SELECT 1 FROM account WHERE email = ? LIMIT 1');
+        $stmt->execute([trim($email)]);
+        return (bool) $stmt->fetchColumn();
     }
 
-    // nieuw account maken
-    public function registreren($email, $wachtwoord)
+    public function aanmaken(string $email, string $wachtwoord, string $rol, ?int $kaderlidId = null): void
     {
-        $sql = "INSERT INTO account (email, wachtwoord_hash, rol, kaderlid_id)
-                SELECT :email, :hash, 'KADERLID', kaderlid_id
-                FROM kaderlid
-                WHERE email = :kaderlid_email
-                  AND NOT EXISTS (
-                      SELECT 1 FROM account WHERE account.kaderlid_id = kaderlid.kaderlid_id
-                  )
-                LIMIT 1";
-        $connection = $this->connection();
-        $stmt = $connection->prepare($sql);
-        $stmt->execute([
-            'email' => trim($email),
-            'hash' => password_hash($wachtwoord, PASSWORD_DEFAULT),
-            'kaderlid_email' => trim($email),
-        ]);
-
-        if ($stmt->rowCount() === 0) {
-            return false;
+        if (!in_array($rol, ['BEHEERDER', 'KADERLID'], true)) {
+            throw new InvalidArgumentException('Ongeldige rol.');
         }
-
-        return $connection->lastInsertId();
+        if ($rol === 'KADERLID' && !$kaderlidId) {
+            throw new InvalidArgumentException('Kies een kaderlid.');
+        }
+        if ($rol === 'BEHEERDER') $kaderlidId = null;
+        $stmt = $this->db()->prepare('INSERT INTO account (email, wachtwoord_hash, rol, kaderlid_id, actief) VALUES (?, ?, ?, ?, 1)');
+        $stmt->execute([strtolower(trim($email)), password_hash($wachtwoord, PASSWORD_DEFAULT), $rol, $kaderlidId]);
     }
 
-    // inloggen
-    public function inloggen($email, $wachtwoord)
+    public function gebruikers(): array
     {
-        $stmt = $this->connection()->prepare("SELECT * FROM account WHERE email = :email AND actief = 1");
-        $stmt->execute(['email' => trim($email)]);
-        $account = $stmt->fetch(PDO::FETCH_ASSOC);
+        $sql = "SELECT a.account_id, a.email, a.rol, a.kaderlid_id, a.actief,
+                CONCAT(k.voornaam, ' ', k.achternaam) AS kaderlid_naam
+            FROM account a LEFT JOIN kaderlid k ON k.kaderlid_id = a.kaderlid_id
+            ORDER BY a.email";
+        return $this->db()->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
 
-        if ($account && password_verify($wachtwoord, $account['wachtwoord_hash'])) {
-            return $account;
-        }
-        return false;
+    public function kaderledenZonderAccount(): array
+    {
+        return $this->db()->query("SELECT k.kaderlid_id, k.voornaam, k.achternaam, k.email
+            FROM kaderlid k LEFT JOIN account a ON a.kaderlid_id = k.kaderlid_id
+            WHERE a.account_id IS NULL ORDER BY k.achternaam, k.voornaam")->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function statusWijzigen(int $id, int $actief): void
+    {
+        $stmt = $this->db()->prepare('UPDATE account SET actief = ? WHERE account_id = ?');
+        $stmt->execute([$actief ? 1 : 0, $id]);
+    }
+
+    public function wachtwoordWijzigen(int $id, string $wachtwoord): void
+    {
+        $stmt = $this->db()->prepare('UPDATE account SET wachtwoord_hash = ? WHERE account_id = ?');
+        $stmt->execute([password_hash($wachtwoord, PASSWORD_DEFAULT), $id]);
+    }
+
+    public function verwijderen(int $id): void
+    {
+        $stmt = $this->db()->prepare('DELETE FROM account WHERE account_id = ?');
+        $stmt->execute([$id]);
     }
 }

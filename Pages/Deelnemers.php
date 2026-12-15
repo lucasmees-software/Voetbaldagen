@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
+vereistInloggen();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
 require_once __DIR__ . '/../Database/Connection.php';
 require_once __DIR__ . '/../Classes/Deelnemers.php';
 
@@ -71,30 +73,15 @@ $lijst = $deelnemers->ophalen();
 
 <head>
     <meta charset="UTF-8">
-    <title>Deelnemers</title>
-    <link rel="stylesheet" href="../Css/Stylesheet.css?v=10">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deelnemers | Jeugdvoetbaldagen</title>
+    <link rel="stylesheet" href="../Css/Stylesheet.css?v=11">
 </head>
 
-<body>
-    <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
-
-    <div class="service-strip">
-        <div class="service-strip-inner">
-            <div class="service-items">
-                <span>Toernooi-lunch geregeld</span>
-                <span>Ma–do max. 2 broodjes (of 1 + krentenbol)</span>
-                <span>Vrijdag 1 broodje + snack</span>
-            </div>
-            <div class="select-pill">
-                <span>Voetbaldagen.</span>
-                <span class="sub">Clubhuis &amp; Kantineservice</span>
-            </div>
-        </div>
-    </div>
-
+<body class="page-deelnemers">
     <?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
 
-    <main>
+    <main class="deelnemers-page">
         <h1><?= $bewerk ? 'Deelnemer aanpassen' : 'Deelnemers' ?></h1>
 
         <?php if ($melding !== ''): ?>

@@ -1,4 +1,8 @@
 <?php
+require_once __DIR__ . '/../Includes/Beveiliging.php';
+vereistInloggen();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
+
 
 $klassePad = __DIR__ . '/../Classes/BroodLijst.php';
 if (!file_exists($klassePad)) {
@@ -6,34 +10,13 @@ if (!file_exists($klassePad)) {
 }
 require_once $klassePad;
 
-if (!isset($pdo) || !($pdo instanceof PDO)) {
-    $host = '127.0.0.1';
-    $dbName = 'voetbaldagen_horst';
-    $username = 'root';
-    $password = '';
-    $charset = 'utf8mb4';
-
-    try {
-        $pdo = new PDO(
-            "mysql:host={$host};dbname={$dbName};charset={$charset}",
-            $username,
-            $password,
-            [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-            ]
-        );
-    } catch (PDOException $e) {
-        die('Databaseverbinding mislukt: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
-    }
-}
+require_once __DIR__ . '/../Database/Connection.php';
 
 $lijst = new BroodLijst($pdo);
 
 $weekStart = isset($_GET['week_start']) && $_GET['week_start'] !== ''
     ? BroodLijst::maandagVanWeek($_GET['week_start'])
-    : BroodLijst::maandagVanWeek('2026-11-09');
+    : BroodLijst::maandagVanWeek();
 
 $geselecteerdeDag = isset($_GET['dag']) && in_array($_GET['dag'], $lijst->dagen, true)
     ? $_GET['dag']
@@ -51,14 +34,7 @@ $melding = '';
 $foutmelding = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_POST['voeg_broodje_toe'])) {
-        $resultaat = $lijst->voegBroodjeToe($_POST['nieuw_broodje'] ?? '');
-        if ($resultaat !== '') {
-            $foutmelding = $resultaat;
-        } else {
-            $melding = 'Nieuw broodje toegevoegd aan het menu.';
-        }
-    } elseif (isset($_POST['bewaar_dag'])) {
+    if (isset($_POST['bewaar_dag'])) {
         $resultaat = $lijst->bewaarDag(
             $_POST['naam'] ?? '',
             $_POST['week_start'] ?? $weekStart,
@@ -98,53 +74,18 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
 ?>
 <!DOCTYPE html>
 <html lang="nl">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Broodjes - Voetbaldagen Horst</title>
-<link rel="stylesheet" href="../Css/Stylesheet.css?v=10">
- </head>
-<body>
-    <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
+    <link rel="stylesheet" href="../Css/Stylesheet.css?v=12">
+</head>
 
-    <div class="service-strip">
-        <div class="service-strip-inner">
-            <div class="service-items">
-                <span>Toernooi-lunch geregeld</span>
-                <span>Ma–do max. 2 broodjes (of 1 + krentenbol)</span>
-                <span>Vrijdag 1 broodje + snack</span>
-            </div>
-            <div class="select-pill">
-                <span>Voetbaldagen.</span>
-                <span class="sub">Clubhuis &amp; Kantineservice</span>
-            </div>
-        </div>
-    </div>
+<body class="page-broodjes">
+    <?php require_once __DIR__ . '/../Includes/Navigatie.php'; ?>
 
-    <header class="topbar">
-        <div class="topbar-inner">
-            <div class="matchday-pill">
-                Speeldag: <?= htmlspecialchars(ucfirst($geselecteerdeDag), ENT_QUOTES, 'UTF-8') ?> • Week <?= htmlspecialchars($weekStart, ENT_QUOTES, 'UTF-8') ?>
-            </div>
-        </div>
-    </header>
-
-    <div class="nav-bar">
-        <nav class="nav">
-            <a href="../index.php">Home</a>
-            <a href="Deelnemers.php">Deelnemers</a>
-            <a href="Teams.php">Teams</a>
-            <a href="Wedstrijden.php">Wedstrijden</a>
-            <a href="Kaderleden.php">Kaderleden</a>
-            <a href="Broodjes.php" class="active">Broodjes</a>
-            <a href="Inschrijven.php">Inschrijven</a>
-            <a href="Indeling.php">Indeling</a>
-            <a href="Toernooien.php">Toernooien</a>
-            <a href="Scores.php">Scores</a>
-        </nav>
-    </div>
-
-    <div class="container">
+    <div class="container broodjes-page">
         <?php if ($melding !== ''): ?>
             <div class="alert-success"><?= htmlspecialchars($melding, ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
@@ -152,12 +93,12 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
         <?php if ($foutmelding !== ''): ?>
             <div class="alert-error"><?= htmlspecialchars($foutmelding, ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
-
+ 
         <div class="hero-card">
             <div class="hero-kicker"> Voetbaldagen Horst • Lunch &amp; Snacks</div>
             <h1>Broodjes</h1>
-            <p class="uitleg">
-                Maandag t/m donderdag: maximaal 2 broodjes (uit het menu hieronder) — kies je een extra krentenbol, dan mag je maar 1 ander broodje kiezen. Vrijdag: 1 broodje + 1 snack (frikandel of kroket).
+            <p class="uitleg">  
+                Keuzemoment maandag: vul de bestelling voor maandag en dinsdag in. Keuzemoment woensdag: vul woensdag, donderdag en vrijdag in. Ma–do: twee belegkeuzes of één belegkeuze met optioneel een krentenbol. Vrijdag: één gewone belegkeuze en één snack (frikandel of kroket).
             </p>
 
             <form method="get" class="form-row">
@@ -216,21 +157,10 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
                 </div>
             <?php endif; ?>
         </div>
-
         <div class="card">
-            <h2>Nieuw broodje toevoegen aan menu</h2>
-            <form method="post" class="form-row">
-                <div class="form-group">
-                    <label for="nieuw_broodje">Naam nieuw broodje</label>
-                    <input type="text" id="nieuw_broodje" name="nieuw_broodje" placeholder="Bijv. ham of jam" required>
-                </div>
-                <div class="form-group">
-                    <button type="submit" name="voeg_broodje_toe" value="1">Broodje toevoegen</button>
-                </div>
-            </form>
-
+            <h2>Broodjesmenu</h2>
+            <p>Per dag zijn hagelslag, kaas en vlees beschikbaar. Op vrijdag kies je daarnaast een frikandel of kroket.</p>
             <div class="menu-overzicht">
-                <span>Huidig broodjesmenu:</span>
                 <?php foreach ($lijst->broodjes as $menuBroodje): ?>
                     <span class="badge"><?= htmlspecialchars($menuBroodje, ENT_QUOTES, 'UTF-8') ?></span>
                 <?php endforeach; ?>
@@ -242,98 +172,98 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
             <div class="table-wrap">
                 <table>
                     <thead>
-                    <tr>
-                        <th>Deelnemer</th>
-                        <th>Team</th>
-                        <th>Broodje 1</th>
-                        <?php if (!$isVrijdag): ?>
-                            <th>Broodje 2</th>
-                            <th>Extra krentenbol (max 1)</th>
-                        <?php else: ?>
-                            <th>Snack (vrijdag)</th>
-                        <?php endif; ?>
-                        <th>Actie</th>
-                    </tr>
+                        <tr>
+                            <th>Deelnemer</th>
+                            <th>Team</th>
+                            <th>Broodje 1</th>
+                            <?php if (!$isVrijdag): ?>
+                                <th>Broodje 2</th>
+                                <th>Extra krentenbol (max 1)</th>
+                            <?php else: ?>
+                                <th>Snack (vrijdag)</th>
+                            <?php endif; ?>
+                            <th>Actie</th>
+                        </tr>
                     </thead>
                     <tbody>
-                    <?php if (empty($deelnemers)): ?>
-                        <tr>
-                            <td colspan="<?= !$isVrijdag ? 6 : 5 ?>">Geen deelnemers gevonden voor dit teamfilter.</td>
-                        </tr>
-                    <?php else: ?>
-                        <?php foreach ($deelnemers as $deelnemer): ?>
-                            <?php
-                            $bestelling = $lijst->vindBestellingVoorDeelnemer($perNaamDag, $deelnemer, $geselecteerdeDag);
-                            $huidigBroodje1 = $bestelling ? $bestelling->broodje1 : '';
-                            $huidigBroodje2 = $bestelling ? $bestelling->broodje2 : '';
-                            $heeftKrentenbol = $bestelling ? $bestelling->krentenbol : false;
-                            $huidigeVrijdagKeuze = $bestelling ? (string) $bestelling->vrijdagKeuze : '';
-                            $formId = 'rij-form-' . $deelnemer['id'];
-                            ?>
+                        <?php if (empty($deelnemers)): ?>
                             <tr>
-                                <td>
-                                    <form id="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>" method="post">
-                                        <input type="hidden" name="week_start" value="<?= htmlspecialchars($weekStart, ENT_QUOTES, 'UTF-8') ?>">
-                                        <input type="hidden" name="dag" value="<?= htmlspecialchars($geselecteerdeDag, ENT_QUOTES, 'UTF-8') ?>">
-                                        <input type="hidden" name="naam" value="<?= htmlspecialchars($deelnemer['naam'], ENT_QUOTES, 'UTF-8') ?>">
-                                    </form>
-                                    <strong><?= htmlspecialchars($deelnemer['naam'], ENT_QUOTES, 'UTF-8') ?></strong>
-                                </td>
-                                <td>
-                                    <span class="badge"><?= htmlspecialchars($deelnemer['team_naam'], ENT_QUOTES, 'UTF-8') ?></span>
-                                </td>
-                                <td>
-                                    <select name="broodje1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">
-                                        <option value="">-- geen --</option>
-                                        <?php foreach ($lijst->broodjes as $broodje): ?>
-                                            <option value="<?= htmlspecialchars($broodje, ENT_QUOTES, 'UTF-8') ?>" <?= $huidigBroodje1 === $broodje ? 'selected' : '' ?>>
-                                                <?= htmlspecialchars($broodje, ENT_QUOTES, 'UTF-8') ?>
-                                            </option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                </td>
-
-                                <?php if (!$isVrijdag): ?>
+                                <td colspan="<?= !$isVrijdag ? 6 : 5 ?>">Geen deelnemers gevonden voor dit teamfilter.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($deelnemers as $deelnemer): ?>
+                                <?php
+                                $bestelling = $lijst->vindBestellingVoorDeelnemer($perNaamDag, $deelnemer, $geselecteerdeDag);
+                                $huidigBroodje1 = $bestelling ? $bestelling->broodje1 : '';
+                                $huidigBroodje2 = $bestelling ? $bestelling->broodje2 : '';
+                                $heeftKrentenbol = $bestelling ? $bestelling->krentenbol : false;
+                                $huidigeVrijdagKeuze = $bestelling ? (string) $bestelling->vrijdagKeuze : '';
+                                $formId = 'rij-form-' . $deelnemer['id'];
+                                ?>
+                                <tr>
                                     <td>
-                                        <select name="broodje2" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">
+                                        <form id="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>" method="post">
+                                            <input type="hidden" name="week_start" value="<?= htmlspecialchars($weekStart, ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="dag" value="<?= htmlspecialchars($geselecteerdeDag, ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="naam" value="<?= htmlspecialchars($deelnemer['naam'], ENT_QUOTES, 'UTF-8') ?>">
+                                        </form>
+                                        <strong><?= htmlspecialchars($deelnemer['naam'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                    </td>
+                                    <td>
+                                        <span class="badge"><?= htmlspecialchars($deelnemer['team_naam'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    </td>
+                                    <td>
+                                        <select name="broodje1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">
                                             <option value="">-- geen --</option>
                                             <?php foreach ($lijst->broodjes as $broodje): ?>
-                                                <option value="<?= htmlspecialchars($broodje, ENT_QUOTES, 'UTF-8') ?>" <?= $huidigBroodje2 === $broodje ? 'selected' : '' ?>>
+                                                <option value="<?= htmlspecialchars($broodje, ENT_QUOTES, 'UTF-8') ?>" <?= $huidigBroodje1 === $broodje ? 'selected' : '' ?>>
                                                     <?= htmlspecialchars($broodje, ENT_QUOTES, 'UTF-8') ?>
                                                 </option>
                                             <?php endforeach; ?>
                                         </select>
                                     </td>
-                                    <td>
-                                        <label class="checkbox-wrap">
-                                            <input type="checkbox" name="krentenbol" value="1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>" <?= $heeftKrentenbol ? 'checked' : '' ?>>
-                                            <span>Ja (+1 krentenbol)</span>
-                                        </label>
-                                    </td>
-                                <?php else: ?>
-                                    <td>
-                                        <select name="vrijdag_keuze" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">
-                                            <option value="">-- geen --</option>
-                                            <?php foreach ($lijst->vrijdagKeuzes as $keuze): ?>
-                                                <option value="<?= htmlspecialchars($keuze, ENT_QUOTES, 'UTF-8') ?>" <?= $huidigeVrijdagKeuze === $keuze ? 'selected' : '' ?>>
-                                                    <?= htmlspecialchars($keuze, ENT_QUOTES, 'UTF-8') ?>
-                                                </option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </td>
-                                <?php endif; ?>
 
-                                <td>
-                                    <div class="acties">
-                                        <button type="submit" name="bewaar_dag" value="1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">Opslaan</button>
-                                        <?php if ($bestelling !== null): ?>
-                                            <button type="submit" name="verwijder_dag" value="1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>" class="btn-danger" onclick="return confirm('Bestelling voor deze dag verwijderen?');">Wis</button>
-                                        <?php endif; ?>
-                                    </div>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
+                                    <?php if (!$isVrijdag): ?>
+                                        <td>
+                                            <select name="broodje2" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">
+                                                <option value="">-- geen --</option>
+                                                <?php foreach ($lijst->broodjes as $broodje): ?>
+                                                    <option value="<?= htmlspecialchars($broodje, ENT_QUOTES, 'UTF-8') ?>" <?= $huidigBroodje2 === $broodje ? 'selected' : '' ?>>
+                                                        <?= htmlspecialchars($broodje, ENT_QUOTES, 'UTF-8') ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <label class="checkbox-wrap">
+                                                <input type="checkbox" name="krentenbol" value="1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>" <?= $heeftKrentenbol ? 'checked' : '' ?>>
+                                                <span>Ja (+1 krentenbol)</span>
+                                            </label>
+                                        </td>
+                                    <?php else: ?>
+                                        <td>
+                                            <select name="vrijdag_keuze" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">
+                                                <option value="">-- geen --</option>
+                                                <?php foreach ($lijst->vrijdagKeuzes as $keuze): ?>
+                                                    <option value="<?= htmlspecialchars($keuze, ENT_QUOTES, 'UTF-8') ?>" <?= $huidigeVrijdagKeuze === $keuze ? 'selected' : '' ?>>
+                                                        <?= htmlspecialchars($keuze, ENT_QUOTES, 'UTF-8') ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </td>
+                                    <?php endif; ?>
+
+                                    <td>
+                                        <div class="acties">
+                                            <button type="submit" name="bewaar_dag" value="1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">Opslaan</button>
+                                            <?php if ($bestelling !== null): ?>
+                                                <button type="submit" name="verwijder_dag" value="1" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>" class="btn-danger" onclick="return confirm('Bestelling voor deze dag verwijderen?');">Wis</button>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
@@ -344,34 +274,34 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
             <div class="table-wrap">
                 <table>
                     <thead>
-                    <tr>
-                        <th>Naam</th>
-                        <th>Week start</th>
-                        <th>Dag</th>
-                        <th>Broodje 1</th>
-                        <th>Broodje 2</th>
-                        <th>Extra krentenbol</th>
-                        <th>Snack (vrijdag)</th>
-                    </tr>
+                        <tr>
+                            <th>Naam</th>
+                            <th>Week start</th>
+                            <th>Dag</th>
+                            <th>Broodje 1</th>
+                            <th>Broodje 2</th>
+                            <th>Extra krentenbol</th>
+                            <th>Snack (vrijdag)</th>
+                        </tr>
                     </thead>
                     <tbody>
-                    <?php if (empty($rijen)): ?>
-                        <tr>
-                            <td colspan="7">Geen bestellingen gevonden voor deze week.</td>
-                        </tr>
-                    <?php else: ?>
-                        <?php foreach ($rijen as $rij): ?>
+                        <?php if (empty($rijen)): ?>
                             <tr>
-                                <td><?= htmlspecialchars($rij->naam, ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><?= htmlspecialchars($rij->weekStart, ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><?= htmlspecialchars($rij->dag, ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><?= htmlspecialchars($rij->broodje1, ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><?= htmlspecialchars($rij->broodje2, ENT_QUOTES, 'UTF-8') ?></td>
-                                <td><?= $rij->krentenbol ? 'Ja' : '-' ?></td>
-                                <td><?= htmlspecialchars((string) $rij->vrijdagKeuze, ENT_QUOTES, 'UTF-8') ?></td>
+                                <td colspan="7">Geen bestellingen gevonden voor deze week.</td>
                             </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
+                        <?php else: ?>
+                            <?php foreach ($rijen as $rij): ?>
+                                <tr>
+                                    <td><?= htmlspecialchars($rij->naam, ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= htmlspecialchars($rij->weekStart, ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= htmlspecialchars($rij->dag, ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= htmlspecialchars($rij->broodje1, ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= htmlspecialchars($rij->broodje2, ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= $rij->krentenbol ? 'Ja' : '-' ?></td>
+                                    <td><?= htmlspecialchars((string) $rij->vrijdagKeuze, ENT_QUOTES, 'UTF-8') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
@@ -410,7 +340,7 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
     </div>
 
     <script>
-        (function () {
+        (function() {
             const layer = document.getElementById('ballLayer');
             if (!layer) return;
 
@@ -429,7 +359,7 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
                 bal.style.left = links + '%';
                 bal.style.animationDuration = duur + 's';
                 bal.style.animationDelay = vertraging + 's';
-
+                
                 layer.appendChild(bal);
             }
         })();
