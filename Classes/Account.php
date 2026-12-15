@@ -14,7 +14,7 @@ class Account
         $stmt = $this->db()->prepare('SELECT 1 FROM account WHERE email = ? LIMIT 1');
         $stmt->execute([trim($email)]);
         return (bool) $stmt->fetchColumn();
-    }
+    } 
 
     public function aanmaken(string $email, string $wachtwoord, string $rol, ?int $kaderlidId = null): void
     {
