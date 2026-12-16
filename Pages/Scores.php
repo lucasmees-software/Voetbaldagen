@@ -23,7 +23,6 @@ $editie_id = (int) $editie['editie_id'];
 function knop($id, $versie, $veld_id, $actie, $kant, $tekst)
 {
     echo '<form class="rij-form" action="Scores.php" method="post">';
-
     csrfVeld();
 
     echo '<input type="hidden" name="wedstrijd_id" value="' . (int) $id . '">';
@@ -150,27 +149,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-
             error_log(
                 'Annuleren wedstrijd: ' . $e->getMessage()
             );
-
             $code = 'fout';
         }
-
         header(
             'Location: Scores.php?veld_id=' .
             $veld_id_post .
             '&m=' . $code
         );
-
         exit;
     }
-
     // WEDSTRIJD STARTEN
     if ($actie === 'start') {
-
-        $sql = "
+             $sql = "
             UPDATE wedstrijd
             SET status = 'LIVE',
                 gestart_op = NOW(),
@@ -187,7 +180,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
 
     // SCORE VERHOGEN
     } elseif ($actie === 'plus' && in_array($kant, ['thuis', 'uit'], true)) {
-
         $sql = "
             UPDATE wedstrijd
             SET $kolom = $kolom + 1,
@@ -633,83 +625,57 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
                         ];
 
                     ?>
-
                         <tr>
-
                             <td>
                                 <?= $w['gepland_vanaf']
                                     ? date('d-m H:i', strtotime($w['gepland_vanaf']))
                                     : '-' ?>
                             </td>
-
                             <td>
                                 <?= htmlspecialchars($w['toernooi'], ENT_QUOTES, 'UTF-8') ?>
                             </td>
-
                             <td>
                                 <?= htmlspecialchars($w['thuis'], ENT_QUOTES, 'UTF-8') ?>
                             </td>
-
                             <td class="score">
-
                                 <?php if ($status === 'LIVE') { ?>
-
                                     <?php
                                     knop($id, $versie, $veld_id, 'min', 'thuis', '-');
-
                                     echo '<span>' . (int) $w['score_thuis'] . '</span>';
-
                                     knop($id, $versie, $veld_id, 'plus', 'thuis', '+');
-
                                     echo ' : ';
-
                                     knop($id, $versie, $veld_id, 'min', 'uit', '-');
-
                                     echo '<span>' . (int) $w['score_uit'] . '</span>';
-
                                     knop($id, $versie, $veld_id, 'plus', 'uit', '+');
                                     ?>
-
                                 <?php } elseif ($w['score_thuis'] !== null) { ?>
-
                                     <span><?= (int) $w['score_thuis'] ?></span>
                                     :
                                     <span><?= (int) $w['score_uit'] ?></span>
-
                                 <?php } else { ?>
-
                                     -
-
                                 <?php } ?>
-
                             </td>
-
                             <td>
                                 <?= htmlspecialchars($w['uit'], ENT_QUOTES, 'UTF-8') ?>
                             </td>
-
                             <td>
                                 <?= htmlspecialchars($statusLabels[$status] ?? $status, ENT_QUOTES, 'UTF-8') ?>
                             </td>
-
                             <td>
-
                                 <?php if ($status === 'GEPLAND') { ?>
-
                                     <?php
                                     knop($id, $versie, $veld_id, 'start', '', 'Start');
                                     knop($id, $versie, $veld_id, 'annuleren', '', 'Annuleren');
                                     ?>
 
                                 <?php } elseif ($status === 'LIVE') { ?>
-
                                     <?php
                                     knop($id, $versie, $veld_id, 'afronden', '', 'Afronden');
                                     knop($id, $versie, $veld_id, 'annuleren', '', 'Annuleren');
                                     ?>
 
                                 <?php } ?>
-
                                 <?php if (isset($geschiedenis[$id])) { ?>
                                     <details>
                                         <summary>Geschiedenis</summary>
@@ -720,26 +686,15 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
                                                 <?= (int) $g['score_thuis_na'] ?>:<?= (int) $g['score_uit_na'] ?>
                                                 (<?= htmlspecialchars($g['opmerking'], ENT_QUOTES, 'UTF-8') ?>)
                                             </div>
-
                                         <?php } ?>
-
                                     </details>
-
                                 <?php } ?>
-
                             </td>
-
                         </tr>
-
                     <?php } ?>
-
                 </tbody>
-
             </table>
-
         <?php } ?>
-
     </main>
-
 </body>
 </html>
