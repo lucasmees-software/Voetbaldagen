@@ -1,22 +1,23 @@
 
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-
 vereistInloggen();
 
-// Het inlogsysteem gebruikt account_rol.
-if (strtoupper((string) ($_SESSION['account_rol'] ?? '')) !== 'KADERLID') {
+// Kaderlid controleren via de sessie van het bestaande inlogsysteem.
+$rol = strtoupper(trim((string) ($_SESSION['account_rol'] ?? '')));
+
+if ($rol !== 'KADERLID') {
     http_response_code(403);
     exit('Alleen kaderleden mogen scores beheren.');
 }
 
-// Beveilig POST-acties met CSRF.
+// Databaseverbinding
+require_once __DIR__ . '/../Database/Connection.php';
+
+// CSRF-controle
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     controleerCsrf();
 }
-
-// Databaseverbinding
-require_once __DIR__ . '/../Database/Connection.php';
 
 // Laatste editie ophalen
 $editie = $pdo->query("
@@ -46,6 +47,7 @@ function knop($id, $versie, $veld_id, $actie, $kant, $tekst)
     echo '<input type="hidden" name="kant" value="' . htmlspecialchars($kant, ENT_QUOTES, 'UTF-8') . '">';
 
     echo '<button type="submit">' . htmlspecialchars($tekst, ENT_QUOTES, 'UTF-8') . '</button>';
+
     echo '</form>';
 }
 
@@ -55,18 +57,131 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
     $id = (int) ($_POST['wedstrijd_id'] ?? 0);
     $versie = (int) ($_POST['versie'] ?? 0);
     $veld_id_post = (int) ($_POST['veld_id'] ?? 0);
+
     $actie = $_POST['actie'] ?? '';
     $kant = $_POST['kant'] ?? '';
 
-    $account_id = (int) $_SESSION['account_id'];
+    $account_id = (int) ($_SESSION['account_id'] ?? 0);
 
     $code = 'fout';
     $sql = '';
     $opmerking = '';
 
-    // Alleen toegestane scorekolommen gebruiken.
+    // Alleen toegestane scorekolommen.
     $kolom = $kant === 'thuis' ? 'score_thuis' : 'score_uit';
 
+    /*
+     * ANNULEREN
+     *
+     * Dit staat apart van de andere acties.
+     * Een wedstrijd mag zowel GEPLAND als LIVE geannuleerd worden.
+     *
+     * Er wordt bewust geen score_versie gecontroleerd:
+     * een scorewijziging mag annuleren niet blokkeren.
+     */
+    if ($actie === 'annuleren') {
+
+        try {
+
+            $pdo->beginTransaction();
+
+            $stmt = $pdo->prepare("
+                UPDATE wedstrijd
+                SET status = 'GEANNULEERD',
+                    score_versie = score_versie + 1
+                WHERE wedstrijd_id = ?
+                  AND editie_id = ?
+                  AND status IN ('GEPLAND', 'LIVE')
+            ");
+
+            $stmt->execute([
+                $id,
+                $editie_id
+            ]);
+
+            if ($stmt->rowCount() > 0) {
+
+                // Scores ophalen voordat de transactie wordt afgesloten.
+                $stmt = $pdo->prepare("
+                    SELECT score_thuis, score_uit
+                    FROM wedstrijd
+                    WHERE wedstrijd_id = ?
+                      AND editie_id = ?
+                ");
+
+                $stmt->execute([
+                    $id,
+                    $editie_id
+                ]);
+
+                $score = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                // Annulering definitief opslaan.
+                $pdo->commit();
+
+                $code = 'ok';
+
+                // Geschiedenis apart opslaan.
+                // Een fout hierin draait de annulering niet terug.
+                try {
+
+                    $stmt = $pdo->prepare("
+                        INSERT INTO score_wijziging
+                        (
+                            wedstrijd_id,
+                            gewijzigd_op,
+                            score_thuis_na,
+                            score_uit_na,
+                            bron,
+                            account_id,
+                            opmerking
+                        )
+                        VALUES (?, NOW(6), ?, ?, 'APP', ?, 'Geannuleerd')
+                    ");
+
+                    $stmt->execute([
+                        $id,
+                        $score['score_thuis'] ?? 0,
+                        $score['score_uit'] ?? 0,
+                        $account_id > 0 ? $account_id : null
+                    ]);
+
+                } catch (Throwable $e) {
+
+                    error_log(
+                        'Geschiedenis annulering: ' . $e->getMessage()
+                    );
+                }
+
+            } else {
+
+                $pdo->rollBack();
+                $code = 'versie';
+            }
+
+        } catch (Throwable $e) {
+
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            error_log(
+                'Annuleren wedstrijd: ' . $e->getMessage()
+            );
+
+            $code = 'fout';
+        }
+
+        header(
+            'Location: Scores.php?veld_id=' .
+            $veld_id_post .
+            '&m=' . $code
+        );
+
+        exit;
+    }
+
+    // WEDSTRIJD STARTEN
     if ($actie === 'start') {
 
         $sql = "
@@ -84,6 +199,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
 
         $opmerking = 'Gestart';
 
+    // SCORE VERHOGEN
     } elseif ($actie === 'plus' && in_array($kant, ['thuis', 'uit'], true)) {
 
         $sql = "
@@ -98,6 +214,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
 
         $opmerking = ($kant === 'thuis' ? 'Thuis' : 'Uit') . ' +1';
 
+    // SCORE VERLAGEN
     } elseif ($actie === 'min' && in_array($kant, ['thuis', 'uit'], true)) {
 
         $sql = "
@@ -113,6 +230,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
 
         $opmerking = ($kant === 'thuis' ? 'Thuis' : 'Uit') . ' -1';
 
+    // WEDSTRIJD AFRONDEN
     } elseif ($actie === 'afronden') {
 
         $sql = "
@@ -127,22 +245,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
         ";
 
         $opmerking = 'Afgerond';
-
-    } elseif ($actie === 'annuleren') {
-
-        $sql = "
-            UPDATE wedstrijd
-            SET status = 'GEANNULEERD',
-                score_versie = score_versie + 1
-            WHERE wedstrijd_id = ?
-              AND editie_id = ?
-              AND status IN ('GEPLAND', 'LIVE')
-              AND score_versie = ?
-        ";
-
-        $opmerking = 'Geannuleerd';
     }
 
+    // Andere acties uitvoeren
     if ($sql !== '') {
 
         try {
@@ -150,6 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
             $pdo->beginTransaction();
 
             $stmt = $pdo->prepare($sql);
+
             $stmt->execute([
                 $id,
                 $editie_id,
@@ -168,37 +274,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
                     SELECT score_thuis, score_uit
                     FROM wedstrijd
                     WHERE wedstrijd_id = ?
-                    AND editie_id = ?
-                ");
-
-                $stmt->execute([$id, $editie_id]);
-                $score = $stmt->fetch(PDO::FETCH_ASSOC);
-
-                // Wijziging opslaan in de geschiedenis.
-                $stmt = $pdo->prepare("
-                    INSERT INTO score_wijziging
-                    (
-                        wedstrijd_id,
-                        gewijzigd_op,
-                        score_thuis_na,
-                        score_uit_na,
-                        bron,
-                        account_id,
-                        opmerking
-                    )
-                    VALUES (?, NOW(6), ?, ?, 'APP', ?, ?)
+                      AND editie_id = ?
                 ");
 
                 $stmt->execute([
                     $id,
-                    $score['score_thuis'] ?? 0,
-                    $score['score_uit'] ?? 0,
-                    $account_id,
-                    $opmerking
+                    $editie_id
                 ]);
 
+                $score = $stmt->fetch(PDO::FETCH_ASSOC);
+
+                // Actie definitief opslaan.
                 $pdo->commit();
+
                 $code = 'ok';
+
+                // Geschiedenis apart opslaan.
+                try {
+
+                    $stmt = $pdo->prepare("
+                        INSERT INTO score_wijziging
+                        (
+                            wedstrijd_id,
+                            gewijzigd_op,
+                            score_thuis_na,
+                            score_uit_na,
+                            bron,
+                            account_id,
+                            opmerking
+                        )
+                        VALUES (?, NOW(6), ?, ?, 'APP', ?, ?)
+                    ");
+
+                    $stmt->execute([
+                        $id,
+                        $score['score_thuis'] ?? 0,
+                        $score['score_uit'] ?? 0,
+                        $account_id > 0 ? $account_id : null,
+                        $opmerking
+                    ]);
+
+                } catch (Throwable $e) {
+
+                    error_log(
+                        'Geschiedenis score: ' . $e->getMessage()
+                    );
+                }
             }
 
         } catch (Throwable $e) {
@@ -207,18 +328,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
                 $pdo->rollBack();
             }
 
-            error_log('Scores.php fout: ' . $e->getMessage());
+            error_log(
+                'Scores actie: ' . $e->getMessage()
+            );
 
             $code = 'fout';
         }
     }
 
-    // Terug naar de scorepagina.
     header(
         'Location: Scores.php?veld_id=' .
         $veld_id_post .
-        '&m=' .
-        $code
+        '&m=' . $code
     );
 
     exit;
@@ -228,7 +349,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['actie'])) {
 $meldingen = [
     'ok' => 'De actie is succesvol opgeslagen.',
     'versie' => 'De wedstrijd is ondertussen gewijzigd. Vernieuw de pagina.',
-    'fout' => 'Er is iets misgegaan bij het opslaan. Controleer de PHP-foutlog.',
+    'fout' => 'Er is iets misgegaan bij het opslaan. Controleer de PHP-foutlog.'
 ];
 
 $melding = $meldingen[$_GET['m'] ?? ''] ?? '';
@@ -242,18 +363,22 @@ $stmt = $pdo->prepare("
 ");
 
 $stmt->execute([$editie_id]);
+
 $velden = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Gekozen veld
 if (isset($_GET['veld_id'])) {
+
     $veld_id = (int) $_GET['veld_id'];
+
 } else {
+
     $veld_id = count($velden) > 0
         ? (int) $velden[0]['veld_id']
         : 0;
 }
 
-// Filter voor veld
+// Veldvoorwaarde
 if ($veld_id === 0) {
 
     $voorwaarde = "w.veld_id IS NULL";
@@ -274,7 +399,9 @@ $stmt = $pdo->prepare("
         w.score_thuis,
         w.score_uit,
         w.score_versie,
+
         tv.naam AS toernooi,
+
         CONCAT(pth.naam, ' (', bth.naam, ')') AS thuis,
         CONCAT(puit.naam, ' (', buit.naam, ')') AS uit
 
