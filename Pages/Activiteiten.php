@@ -1,11 +1,12 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
+vereistBeheerToegang();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') controleerCsrf();
 require_once __DIR__ . '/../Database/Connection.php';
+require_once __DIR__ . '/../Includes/Edities.php';
 require_once __DIR__ . '/../Classes/BestandsOpslag.php';
 
-$editie = $pdo->query("SELECT editie_id, naam FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
+$editie = haalGeselecteerdeEditie($pdo);
 if (!$editie) exit('Er is nog geen editie aangemaakt.');
 $editieId = (int) $editie['editie_id'];
 $opslag = new BestandsOpslag();

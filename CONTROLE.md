@@ -1,29 +1,44 @@
-# Controle en wijzigingen
+# Controleverslag – Jeugdvoetbaldagen
 
-## Aangesloten op bestaande database
-- De SQL-export van `voetbaldagen_horst` is gebruikt als leidraad.
-- Er zijn geen tabellen, kolommen, indexen of database-rollen gewijzigd.
-- De applicatie gebruikt de bestaande rollen `BEHEERDER` en `KADERLID`; de oude rolmigratie is verwijderd.
-- Gebruikersbeheer is afgestemd op de bestaande accountkolommen en rolwaarden.
-- Broodjesbestellingen gebruiken de bestaande kolommen `broodje1`, `broodje2`, `krentenbol` en `vrijdag_keuze`. De oude code met afwijkende kolomnamen en automatische schemawijzigingen is vervangen.
-- Kaderlid-teamkoppelingen gebruiken de bestaande tabel `kaderlid_toewijzing`.
-- Teamwensen, gedrag, activiteitsscores en historische lidnummeraliassen worden in `data/organisatie.json` opgeslagen.
-- De map `data` bevat Apache-afscherming via `.htaccess`; bij Nginx moet de map ook in de serverconfiguratie worden geblokkeerd.
-- Een kledinglijst-export is toegevoegd; deelnamehistorie wordt berekend vanuit de bestaande inschrijvingen.
-- De navigatie verwijst naar één centrale toernooibeheerpagina in plaats van twee dubbele hoofdmenu-items.
+## Gevonden problemen en uitgevoerde correcties
+
+### 1. Login was niet compleet
+`Scripts/AccountActie.php` riep `Account::inloggen()` aan, maar die methode bestond niet in `Classes/Account.php`. Daardoor kon het loginproces een fatale fout geven. De methode is toegevoegd met:
+- zoeken op e-mailadres;
+- controle of het account actief is;
+- `password_verify()` voor wachtwoordcontrole;
+- toegestane rollen `KADERLID` en `BEHEERDER`;
+- controle dat een kaderlidaccount aan een bestaand kaderlid gekoppeld is;
+- automatisch opnieuw hashen wanneer het wachtwoordhash-algoritme vernieuwd moet worden.
+
+De onbeveiligde zelfregistratieroute is verwijderd. Een gewone gebruiker kan zichzelf dus niet via een rechtstreeks POST-verzoek registreren.
+
+### 2. Beheerrechten waren niet consequent
+Veel beheerpagina's controleerden alleen of iemand ingelogd was. De centrale functie `vereistBeheerToegang()` is toegevoegd en op de beheerpagina's toegepast. Deze laat alleen `KADERLID` en `BEHEERDER` toe. Gebruikersbeheer blijft uitsluitend voor `BEHEERDER`.
+
+### 3. Deelnemerspagina controleerde de verkeerde sessiesleutel
+De pagina keek naar `$_SESSION['rol']`, terwijl het inlogsysteem `$_SESSION['account_rol']` opslaat. Dit is gecorrigeerd door de centrale rolcontrole te gebruiken. De deelnemerslijst haalt nu alle kolommen op en heeft per deelnemer een uitklapbare sectie “Alle velden bekijken”.
+
+### 4. Editiekeuze ontbrak
+Meerdere pagina's kozen altijd automatisch de nieuwste editie. Er is een centrale editiehelper toegevoegd. De keuze op `Pages/Edities.php` blijft in de sessie bewaard en wordt gebruikt op de belangrijkste editiegebonden beheerpagina's.
+
+### 5. Resultaten per editie
+`Pages/Edities.php` toont voor echte edities statistieken en een ranglijst op basis van afgeronde wedstrijden. Voor testdoeleinden zijn fictieve, realistische voorbeeldcijfers voor 2023, 2024 en 2025 toegevoegd. De testcijfers zijn duidelijk als fictief gemarkeerd. Een aparte oefeneditie 2027 is leeg.
+
+### 6. Exportpagina
+Een losse mintekenfout na de CSV-query is verwijderd. Placeholdertekst is vervangen door een duidelijke uitleg dat de e-Boekhouden-export nog niet veilig kan worden gebouwd zonder de exacte CSV-indeling.
+
+### 7. Paden
+Relatieve includes naar de database en navigatie zijn op de gevonden plekken vervangen door paden op basis van `__DIR__`.
 
 ## Uitgevoerde controles
-- Alle PHP-bestanden zijn gecontroleerd met `php -l`; geen syntaxfouten gevonden.
-- Er staan geen `CREATE TABLE`- of `ALTER TABLE`-opdrachten meer in de applicatiecode.
-- De SQL-query voor het koppelen van wedstrijddeelnemers is aangepast aan de verplichte kolom `editie_toernooi_id`.
 
-## Nog te testen op de eigen server
-- Databaseverbinding en alle queries tegen de live MySQL-database.
-- CSV-import met een echte voorbeeldexport en de daadwerkelijke kolomnamen.
-- Opslagrechten en afscherming van de map `data`.
-- Lunchbestellingen, teamindeling, kaderlidkoppelingen, scores en exports in de browser.
-- Visuele controle op desktop en mobiel.
+- PHP-lint: alle PHP-bestanden geslaagd, geen syntaxfouten.
+- Statische controle op ontbrekende loginmethode, verkeerde sessiesleutel, achtergebleven nieuwste-editiequeries, relatieve database-includes en placeholdertekst.
+- De demo-seed is CLI-only, vereist expliciete bevestiging via omgevingsvariabele en controleert de kolommen van `editie`.
 
-## Bewuste grenzen
-- De database bevat geen IBAN, factuurbedrag of betaalstatus en er is geen e-Boekhouden-importvoorbeeld aangeleverd. Daarom is geen onbetrouwbare boekhoudexport toegevoegd.
-- De gedragspuntaftrek en Koning Voetbal-uitsluiting worden geregistreerd, maar er is geen totaalscore/prijzenlijst over alle onderdelen gedefinieerd.
+## Nog niet bewezen / vereist database-export
+
+De ZIP bevat geen `.sql`-export van de database. Daarom is niet bewezen dat alle bestaande kolomnamen, constraints, enumwaarden en foreign keys overeenkomen met de lokale MySQL-database. Ook is de applicatie niet in een browser verbonden met Laragon getest.
+
+Voor een volledige integratietest is een schema-export nodig zonder persoonsgegevens (bijvoorbeeld alleen `CREATE TABLE`-structuur). Daarna kunnen alle queries en acties tegen de echte databasestructuur worden gecontroleerd.

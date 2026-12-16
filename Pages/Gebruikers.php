@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             throw new RuntimeException('Ongeldige actie.');
         }
-    } catch (RuntimeException $e) {
+    } catch (RuntimeException | InvalidArgumentException $e) {
         $fout = $e->getMessage();
     } catch (PDOException $e) {
         error_log('Gebruikersbeheer: ' . $e->getMessage());

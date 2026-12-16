@@ -1,18 +1,11 @@
 
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
-
-// Kaderlid controleren via de sessie van het bestaande inlogsysteem.
-$rol = strtoupper(trim((string) ($_SESSION['account_rol'] ?? '')));
-
-if ($rol !== 'KADERLID') {
-    http_response_code(403);
-    exit('Alleen kaderleden mogen scores beheren.');
-}
+vereistBeheerToegang();
 
 // Databaseverbinding
 require_once __DIR__ . '/../Database/Connection.php';
+require_once __DIR__ . '/../Includes/Edities.php';
 
 // CSRF-controle
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -20,17 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Laatste editie ophalen
-$editie = $pdo->query("
-    SELECT editie_id
-    FROM editie
-    ORDER BY begindatum DESC
-    LIMIT 1
-")->fetch(PDO::FETCH_ASSOC);
-
+$editie = haalGeselecteerdeEditie($pdo);
 if (!$editie) {
     exit('Er is nog geen editie aangemaakt.');
 }
-
 $editie_id = (int) $editie['editie_id'];
 
 // Knoppen maken
@@ -569,9 +555,7 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
     <?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
 
     <main>
-
         <h1>Scores</h1>
-
         <?php if ($melding !== '') { ?>
             <p style="font-weight:bold;">
                 <?= htmlspecialchars($melding, ENT_QUOTES, 'UTF-8') ?>
@@ -641,6 +625,12 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
                         $id = (int) $w['wedstrijd_id'];
                         $versie = (int) $w['score_versie'];
                         $status = $w['status'];
+                        $statusLabels = [
+                            'GEPLAND' => 'Gepland',
+                            'LIVE' => 'Gestart',
+                            'AFGEROND' => 'Afgerond',
+                            'GEANNULEERD' => 'Geannuleerd',
+                        ];
 
                     ?>
 
@@ -699,7 +689,7 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
                             </td>
 
                             <td>
-                                <?= htmlspecialchars($status, ENT_QUOTES, 'UTF-8') ?>
+                                <?= htmlspecialchars($statusLabels[$status] ?? $status, ENT_QUOTES, 'UTF-8') ?>
                             </td>
 
                             <td>
@@ -721,13 +711,9 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $rij) {
                                 <?php } ?>
 
                                 <?php if (isset($geschiedenis[$id])) { ?>
-
                                     <details>
-
                                         <summary>Geschiedenis</summary>
-
                                         <?php foreach (array_slice($geschiedenis[$id], 0, 10) as $g) { ?>
-
                                             <div>
                                                 <?= date('H:i:s', strtotime($g['gewijzigd_op'])) ?>
                                                 -

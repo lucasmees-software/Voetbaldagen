@@ -1,13 +1,14 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
+vereistBeheerToegang();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') controleerCsrf();
 require_once __DIR__ . '/../Database/Connection.php';
+require_once __DIR__ . '/../Includes/Edities.php';
 require_once __DIR__ . '/../Classes/Kaderleden.php';
 
 $melding = '';
 $fout = '';
-$editie = $pdo->query("SELECT editie_id, naam FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
+$editie = haalGeselecteerdeEditie($pdo);
 $editieId = (int) ($editie['editie_id'] ?? 0);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $editieId) {

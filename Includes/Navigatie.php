@@ -7,6 +7,7 @@ $ingelogd = !empty($_SESSION['account_id']);
 $rol = $_SESSION['account_rol'] ?? '';
 $links = [
     'Index.php' => ['label' => 'Overzicht', 'url' => $base . 'Index.php'],
+    'Edities.php' => ['label' => 'Edities & resultaten', 'url' => $base . 'Pages/Edities.php'],
     'ImportCsv.php' => ['label' => 'Importeren', 'url' => $base . 'Pages/ImportCsv.php'],
     'Lidnummers.php' => ['label' => 'Lidnummers', 'url' => $base . 'Pages/Lidnummers.php'],
     'Deelnemers.php' => ['label' => 'Deelnemers', 'url' => $base . 'Pages/Deelnemers.php'],

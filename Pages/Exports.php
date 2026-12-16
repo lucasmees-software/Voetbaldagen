@@ -1,8 +1,9 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
+vereistBeheerToegang();
 require_once __DIR__ . '/../Database/Connection.php';
-$editie = $pdo->query("SELECT editie_id, naam FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
+require_once __DIR__ . '/../Includes/Edities.php';
+$editie = haalGeselecteerdeEditie($pdo);
 if (!$editie) exit('Er is nog geen editie aangemaakt.');
 $editieId = (int) $editie['editie_id'];
 $type = $_GET['export'] ?? '';
@@ -14,7 +15,7 @@ if ($type === 'kleding') {
         LEFT JOIN basisteam b ON b.basisteam_id = bd.basisteam_id
         LEFT JOIN (SELECT deelnemer_id, COUNT(DISTINCT editie_id) AS aantal_edities FROM inschrijving WHERE status = 'INGESCHREVEN' GROUP BY deelnemer_id) h ON h.deelnemer_id = d.deelnemer_id
         WHERE i.editie_id = ? AND i.status = 'INGESCHREVEN' ORDER BY i.kledingmaat, d.achternaam, d.roepnaam");
-    $stmt->execute([$editieId]);-
+    $stmt->execute([$editieId]);
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="kledinglijst-' . $editieId . '.csv"');
     $out = fopen('php://output', 'w');
@@ -24,12 +25,11 @@ if ($type === 'kleding') {
     fclose($out);
     exit;
 }
-$stmt = $pdo->prepare("SELECT COUNT(DISTINCT editie_id) FROM inschrijving WHERE deelnemer_id = ? AND status = 'INGESCHREVEN'");
 ?>
 <!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Exports</title><link rel="stylesheet" href="../Css/Stylesheet.css?v=12"></head><body>
 <?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
 <main style="max-width:900px;margin:36px auto;padding:0 20px"><h1>Exporteren</h1><p><?= h($editie['naam']) ?></p>
 <section class="card"><h2>Kledingleverancier</h2><p>Download een lijst met deelnemers, kledingmaat, vereniging, keepervoorkeur, basisteam en het aantal edities waaraan ze hebben meegedaan.</p><a class="button" href="?export=kleding">Download kledinglijst (CSV)</a></section>
-<section class="card"><h2>e-Boekhouden</h2><p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Magni repellat aliquam vitae consectetur provident cupiditate dignissimos architecto, et qui ut.</p></section>
-<section class="card"><h2>Historische deelname</h2><p>Lorem ipsum dolor sit, amet consectetur adipisicing elit. Nam, suscipit?</p></section>
+<section class="card"><h2>e-Boekhouden</h2><p>Een betrouwbare e-Boekhouden-export is nog niet ingericht. Daarvoor moet eerst de exacte CSV-indeling van e-Boekhouden worden vastgelegd en getest. Er worden nu geen betaal- of IBAN-gegevens geëxporteerd.</p></section>
+<section class="card"><h2>Historische deelname</h2><p>Bekijk de aantallen en uitslagen per editie op de pagina <a href="Edities.php">Edities &amp; resultaten</a>. De deelnamehistorie wordt berekend vanuit de inschrijvingen in de database.</p></section>
 </main></body></html>

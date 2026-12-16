@@ -1,19 +1,12 @@
 <?php
-require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
-if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
 
-// Verbinding
-require_once __DIR__ . '/../Database/Connection.php';
-require_once __DIR__ . '/../Classes/BestandsOpslag.php';
-$opslag = new BestandsOpslag();
-$extraData = $opslag->lees();
-$lidnummerKoppelingen = $extraData['lidnummers'] ?? [];
-$nieuweLidnummerKoppelingen = $lidnummerKoppelingen;
-$lidnummerControles = $extraData['lidnummer_controles'] ?? [];
-// $pdo = $db;
+/**
+ * CSV-import voor Jeugdvoetbaldagen.
+ * Behoudt: testmodus, nieuwe/bestaande deelnemers, dubbele inschrijvingen,
+ * keepervoorkeur, lidnummerkoppelingen en importresultaten.
+ */
 
-// Resultaten
+// Alle weergavevariabelen direct initialiseren.
 $melding = '';
 $resultaten = [];
 $aantalNieuw = 0;
@@ -22,311 +15,870 @@ $aantalDubbel = 0;
 $aantalFout = 0;
 $testModus = false;
 
-// Datum
-function maakDatum($tekst)
-{
-    $tekst = trim($tekst);
-    $formaten = ['Y-m-d', 'd-m-Y', 'j-n-Y', 'd/m/Y', 'j/n/Y'];
-    foreach ($formaten as $formaat) {
-        $datum = DateTime::createFromFormat($formaat, $tekst);
-        if ($datum && $datum->format($formaat) == $tekst) {
-            return $datum->format('Y-m-d');
-        }
-    }
-    return null;
-}
-
-// Leeg
-function leegIsNull($tekst)
-{
-    $tekst = trim($tekst);
-    return $tekst === '' ? null : $tekst;
-}
+require_once __DIR__ . '/../Includes/Beveiliging.php';
+vereistInloggen();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     controleerCsrf();
+}
+
+require_once __DIR__ . '/../Database/Connection.php';
+require_once __DIR__ . '/../Classes/BestandsOpslag.php';
+
+$opslag = new BestandsOpslag();
+$extraData = $opslag->lees();
+
+if (!is_array($extraData)) {
+    $extraData = [];
+}
+
+$lidnummerKoppelingen = $extraData['lidnummers'] ?? [];
+
+if (!is_array($lidnummerKoppelingen)) {
+    $lidnummerKoppelingen = [];
+}
+
+$nieuweLidnummerKoppelingen = $lidnummerKoppelingen;
+
+$lidnummerControles = $extraData['lidnummer_controles'] ?? [];
+
+if (!is_array($lidnummerControles)) {
+    $lidnummerControles = [];
+}
+
+/**
+ * Zet een datum uit CSV om naar YYYY-MM-DD.
+ */
+function csvImportMaakDatum(string $waarde): ?string
+{
+    $waarde = trim($waarde);
+
+    if ($waarde === '') {
+        return null;
+    }
+
+    $formaten = ['Y-m-d', 'd-m-Y', 'j-n-Y', 'd/m/Y', 'j/n/Y'];
+
+    foreach ($formaten as $formaat) {
+        $datum = DateTime::createFromFormat('!' . $formaat, $waarde);
+        $fouten = DateTime::getLastErrors();
+
+        $heeftFouten = is_array($fouten)
+            && (
+                ($fouten['warning_count'] ?? 0) > 0
+                || ($fouten['error_count'] ?? 0) > 0
+            );
+
+        if (
+            $datum instanceof DateTime
+            && !$heeftFouten
+            && $datum->format($formaat) === $waarde
+        ) {
+            return $datum->format('Y-m-d');
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Lege CSV-waarden opslaan als NULL.
+ */
+function csvImportLeegNaarNull($waarde): ?string
+{
+    $waarde = trim((string)($waarde ?? ''));
+
+    return $waarde === '' ? null : $waarde;
+}
+
+/**
+ * Vergelijk namen ongevoelig voor hoofdletters.
+ */
+function csvImportKlein(string $waarde): string
+{
+    return function_exists('mb_strtolower')
+        ? mb_strtolower($waarde, 'UTF-8')
+        : strtolower($waarde);
+}
+
+/**
+ * Voeg één regel toe aan het importoverzicht.
+ */
+function csvImportResultaat(
+    array &$resultaten,
+    int &$teller,
+    int $regel,
+    string $naam,
+    string $status,
+    string $kleur
+): void {
+    $resultaten[] = [$regel, $naam, $status, $kleur];
+    $teller++;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $testModus = isset($_POST['testmodus']);
 
-    if (!isset($_FILES['csvbestand']) || $_FILES['csvbestand']['error'] !== UPLOAD_ERR_OK || (int)($_FILES['csvbestand']['size'] ?? 0) > 5000000) {
-        $melding = 'Upload mislukt. Kies een CSV-bestand.';
+    // Upload controleren.
+    $uploadFout = $_FILES['csvbestand']['error'] ?? UPLOAD_ERR_NO_FILE;
+    $uploadGrootte = (int)($_FILES['csvbestand']['size'] ?? 0);
+    $tijdelijkBestand = $_FILES['csvbestand']['tmp_name'] ?? '';
+
+    if (
+        $uploadFout !== UPLOAD_ERR_OK
+        || $tijdelijkBestand === ''
+        || !is_uploaded_file($tijdelijkBestand)
+    ) {
+        $melding = 'Upload mislukt. Kies opnieuw een CSV-bestand.';
+    } elseif ($uploadGrootte <= 0 || $uploadGrootte > 5 * 1024 * 1024) {
+
+        $melding = 'Het CSV-bestand is leeg of groter dan 5 MB.';
     } else {
-        // Editie
-        $editie = $pdo->query("SELECT editie_id FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
 
-        if (!$editie) {
-            $melding = 'Er is nog geen editie aangemaakt in de database.';
+        $bestand = fopen($tijdelijkBestand, 'r');
+
+        if ($bestand === false) {
+
+            $melding = 'Het CSV-bestand kon niet worden geopend.';
         } else {
-            $editie_id = $editie['editie_id'];
 
-            $bestand = fopen($_FILES['csvbestand']['tmp_name'], 'r');
+            try {
 
-            // Scheidingsteken
-            $eersteRegel = fgets($bestand);
-            $scheiding = (substr_count($eersteRegel, ';') > substr_count($eersteRegel, ',')) ? ';' : ',';
-            rewind($bestand);
+                // Bepaal het scheidingsteken aan de hand van de eerste niet-lege regel.
+                $eersteRegel = '';
 
-            // Kopregel
-            $kop = fgetcsv($bestand, 0, $scheiding, '"', '\\');
+                while (($regel = fgets($bestand)) !== false) {
+                    if (trim($regel) !== '') {
+                        $eersteRegel = $regel;
+                        break;
+                    }
+                }
 
-            // Opschonen
-            $kop[0] = preg_replace('/^\xEF\xBB\xBF/', '', $kop[0]);
-            foreach ($kop as $nummer => $naam) {
-                $kop[$nummer] = strtolower(trim($naam));
-            }
+                $scheidingstekens = [';', ',', "\t"];
+                $scheiding = ';';
+                $meesteKolommen = 0;
 
-            // Verplicht
-            $verplicht = ['roepnaam', 'achternaam', 'geboortedatum'];
-            $ontbreekt = array_diff($verplicht, $kop);
+                foreach ($scheidingstekens as $kandidaat) {
 
-            if (count($ontbreekt) > 0) {
-                $melding = 'Deze kolommen ontbreken in je CSV: ' . implode(', ', $ontbreekt);
-            } else {
-                $regelNummer = 1;
-                $gezienInBestand = [];
+                    $velden = str_getcsv(
+                        $eersteRegel,
+                        $kandidaat,
+                        '"',
+                        '\\'
+                    );
 
-                // Regels
-                while (($rij = fgetcsv($bestand, 0, $scheiding, '"', '\\')) !== false) {
-                    $regelNummer++;
+                    $aantalVelden = is_array($velden)
+                        ? count($velden)
+                        : 0;
 
-                    // Leeg
-                    if (count($rij) == 1 && trim($rij[0]) == '') {
-                        continue;
+                    if ($aantalVelden > $meesteKolommen) {
+                        $meesteKolommen = $aantalVelden;
+                        $scheiding = $kandidaat;
+                    }
+                }
+
+                rewind($bestand);
+
+                // Kopregel lezen; lege regels bovenaan overslaan.
+                $kop = false;
+
+                do {
+                    $kop = fgetcsv(
+                        $bestand,
+                        0,
+                        $scheiding,
+                        '"',
+                        '\\'
+                    );
+                } while (
+                    $kop !== false
+                    && count($kop) === 1
+                    && trim((string)($kop[0] ?? '')) === ''
+                );
+
+                if ($kop === false || count($kop) === 0) {
+                    $kop = [];
+                }
+
+                // BOM, spaties en hoofdletters uit kopnamen verwijderen.
+                foreach ($kop as $index => $kolomNaam) {
+
+                    $kolomNaam = (string)($kolomNaam ?? '');
+
+                    if ($index === 0) {
+                        $kolomNaam = preg_replace(
+                            '/^\xEF\xBB\xBF/',
+                            '',
+                            $kolomNaam
+                        ) ?? $kolomNaam;
                     }
 
-                    // Kolommen
-                    if (count($rij) != count($kop)) {
-                        $resultaten[] = [$regelNummer, '-', 'Fout: aantal kolommen klopt niet', 'rood'];
-                        $aantalFout++;
-                        continue;
-                    }
+                    $kop[$index] = strtolower(trim($kolomNaam));
+                }
 
-                    // Koppelen
-                    $data = array_combine($kop, $rij);
+                $verplicht = [
+                    'roepnaam',
+                    'achternaam',
+                    'geboortedatum'
+                ];
 
-                    $roepnaam      = trim($data['roepnaam']);
-                    $achternaam    = trim($data['achternaam']);
-                    $geboortedatum = maakDatum($data['geboortedatum']);
-                    $naam          = $roepnaam . ' ' . $achternaam;
-                    $lidnummerTekst = trim((string) ($data['lidnummer'] ?? $data['lidnummer_oud'] ?? $data['oud_lidnummer'] ?? ''));
-                    $extraNummers = preg_split('/[|,;\s]+/', trim((string) ($data['oude_lidnummers'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-                    if ($lidnummerTekst !== '') $extraNummers[] = $lidnummerTekst;
-                    $extraNummers = array_values(array_unique(array_filter(array_map('trim', $extraNummers))));
+                $ontbrekendeKolommen = array_values(
+                    array_diff($verplicht, $kop)
+                );
 
-                    // Controle
-                    if ($roepnaam == '' || $achternaam == '' || $geboortedatum === null) {
-                        $resultaten[] = [$regelNummer, $naam, 'Fout: naam of geboortedatum ontbreekt of is ongeldig', 'rood'];
-                        $aantalFout++;
-                        continue;
-                    }
+                if (count($kop) === 0) {
 
-                    $identiteit = mb_strtolower(trim($roepnaam . '|' . ($data['voorvoegsel'] ?? '') . '|' . $achternaam . '|' . $geboortedatum));
-                    if (isset($gezienInBestand[$identiteit])) {
-                        $resultaten[] = [$regelNummer, $naam, 'Dubbele regel in dit CSV-bestand; overgeslagen', 'oranje'];
-                        $aantalDubbel++;
-                        continue;
-                    }
-                    $gezienInBestand[$identiteit] = true;
+                    $melding = 'Het CSV-bestand bevat geen kolomkopregel.';
+                } elseif (count($ontbrekendeKolommen) > 0) {
 
-                    // Optioneel
-                    $voorvoegsel = leegIsNull($data['voorvoegsel'] ?? '');
-                    $woonplaats  = leegIsNull($data['woonplaats'] ?? '');
-                    $telefoon    = leegIsNull($data['telefoon'] ?? '');
-                    $telefoon2   = leegIsNull($data['telefoon2'] ?? '');
-                    $adres       = leegIsNull($data['adres'] ?? '');
-                    $postcode    = leegIsNull($data['postcode'] ?? '');
-                    $vereniging  = leegIsNull($data['vereniging'] ?? '');
-                    $kledingmaat = leegIsNull($data['kledingmaat'] ?? '');
+                    $melding = 'Deze kolommen ontbreken in je CSV: '
+                        . implode(', ', $ontbrekendeKolommen);
+                } else {
 
-                    // Geslacht
-                    $geslacht = strtolower(trim($data['geslacht'] ?? ''));
-                    if ($geslacht == 'm' || $geslacht == 'man' || $geslacht == 'jongen') {
-                        $geslacht = 'man';
-                    } elseif ($geslacht == 'v' || $geslacht == 'vrouw' || $geslacht == 'meisje') {
-                        $geslacht = 'vrouw';
+                    // Nieuwste editie selecteren.
+                    $editieQuery = $pdo->query(
+                        'SELECT editie_id
+                         FROM editie
+                         ORDER BY begindatum DESC
+                         LIMIT 1'
+                    );
+
+                    $editie = $editieQuery->fetch(PDO::FETCH_ASSOC);
+
+                    if (!$editie) {
+
+                        $melding = 'Er is nog geen editie aangemaakt in de database.';
                     } else {
-                        $geslacht = null;
-                    }
 
-                    // Keeper
-                    $keeperTekst = strtolower(trim($data['keeper'] ?? ''));
-                    $keeper = in_array($keeperTekst, ['ja', '1', 'x', 'true', 'yes']) ? 1 : 0;
+                        $editieId = (int)$editie['editie_id'];
+                        $regelNummer = 1;
+                        $gezienInBestand = [];
 
-                    try {
-                        // Transactie
-                        $pdo->beginTransaction();
+                        while (
+                            ($rij = fgetcsv(
+                                $bestand,
+                                0,
+                                $scheiding,
+                                '"',
+                                '\\'
+                            )) !== false
+                        ) {
 
-                        // Bestaand lidnummer eerst controleren
-                        $bestaand = null;
-                        foreach ($extraNummers as $nummer) {
-                            if (isset($lidnummerKoppelingen[$nummer])) {
-                                $gekoppeldId = (int) $lidnummerKoppelingen[$nummer];
-                                $check = $pdo->prepare("SELECT deelnemer_id, roepnaam, voorvoegsel, achternaam, geboortedatum FROM deelnemer WHERE deelnemer_id = ?");
-                                $check->execute([$gekoppeldId]);
-                                $kandidaat = $check->fetch();
-                                if ($kandidaat && $kandidaat['geboortedatum'] === $geboortedatum && mb_strtolower(trim($kandidaat['roepnaam'])) === mb_strtolower($roepnaam) && mb_strtolower(trim($kandidaat['achternaam'])) === mb_strtolower($achternaam)) {
-                                    $bestaand = $kandidaat;
-                                } elseif ($kandidaat) {
-                                    $pdo->rollBack();
-                                    $controleId = hash('sha256', $nummer . '|' . $naam . '|' . $geboortedatum);
-                                    $lidnummerControles[$controleId] = [
-                                        'lidnummer' => $nummer,
-                                        'roepnaam' => $roepnaam,
-                                        'voorvoegsel' => $voorvoegsel ?? '',
-                                        'achternaam' => $achternaam,
-                                        'geboortedatum' => $geboortedatum,
-                                        'gekoppeld_deelnemer_id' => $gekoppeldId,
-                                        'gevonden_op' => date('Y-m-d H:i:s'),
-                                    ];
-                                    $resultaten[] = [$regelNummer, $naam, 'Controle nodig: dit lidnummer is aan andere gegevens gekoppeld', 'oranje'];
-                                    $aantalDubbel++;
-                                    continue 2;
-                                }
-                                break;
-                            }
-                        }
+                            $regelNummer++;
 
-                        // Anders zoeken op volledige identiteit
-                        if (!$bestaand) {
-                            $stmt = $pdo->prepare("SELECT deelnemer_id, roepnaam, voorvoegsel, achternaam, geboortedatum FROM deelnemer
-                                WHERE LOWER(roepnaam) = LOWER(?) AND LOWER(COALESCE(voorvoegsel, '')) = LOWER(?)
-                                AND LOWER(achternaam) = LOWER(?) AND geboortedatum = ? LIMIT 2");
-                            $stmt->execute([$roepnaam, (string) ($voorvoegsel ?? ''), $achternaam, $geboortedatum]);
-                            $kandidaten = $stmt->fetchAll();
-                            if (count($kandidaten) > 1) {
-                                $pdo->rollBack();
-                                $resultaten[] = [$regelNummer, $naam, 'Controle nodig: meerdere deelnemers komen overeen', 'oranje'];
-                                $aantalDubbel++;
+                            // Lege regels negeren.
+                            if (
+                                count($rij) === 1
+                                && trim((string)($rij[0] ?? '')) === ''
+                            ) {
                                 continue;
                             }
-                            $bestaand = $kandidaten[0] ?? null;
-                        }
 
-                        if ($bestaand) {
-                            $deelnemer_id = $bestaand['deelnemer_id'];
-                            $soort = 'bestaand';
-                        } else {
-                            // Nieuw
-                            $sql = "INSERT INTO deelnemer
-                                    (roepnaam, voorvoegsel, achternaam, geboortedatum, woonplaats, telefoon, geslacht, adres, postcode, telefoon2)
-                                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-                            $stmt = $pdo->prepare($sql);
-                            $stmt->execute([
-                                $roepnaam, $voorvoegsel, $achternaam, $geboortedatum, $woonplaats,
-                                $telefoon, $geslacht, $adres, $postcode, $telefoon2
-                            ]);
-                            $deelnemer_id = $pdo->lastInsertId();
-                            $soort = 'nieuw';
-                        }
+                            // Elke rij moet evenveel waarden hebben als de kopregel.
+                            if (count($rij) !== count($kop)) {
 
-                        // Inschrijving
-                        $sql = "INSERT INTO inschrijving (editie_id, deelnemer_id, vereniging, kledingmaat, keeper_voorkeur)
-                                VALUES (?, ?, ?, ?, ?)";
-                        $stmt = $pdo->prepare($sql);
-                        $stmt->execute([$editie_id, $deelnemer_id, $vereniging, $kledingmaat, $keeper]);
+                                csvImportResultaat(
+                                    $resultaten,
+                                    $aantalFout,
+                                    $regelNummer,
+                                    '-',
+                                    'Fout: aantal kolommen klopt niet',
+                                    'rood'
+                                );
 
-                        // Test
-                        if ($testModus) {
-                            $pdo->rollBack();
-                        } else {
-                            $pdo->commit();
-                            foreach ($extraNummers as $nummer) {
-                                if (!isset($nieuweLidnummerKoppelingen[$nummer]) || (int) $nieuweLidnummerKoppelingen[$nummer] === (int) $deelnemer_id) {
-                                    $nieuweLidnummerKoppelingen[$nummer] = (int) $deelnemer_id;
+                                continue;
+                            }
+
+                            $rijData = array_combine($kop, $rij);
+
+                            if (!is_array($rijData)) {
+
+                                csvImportResultaat(
+                                    $resultaten,
+                                    $aantalFout,
+                                    $regelNummer,
+                                    '-',
+                                    'Fout: CSV-regel kon niet worden gelezen',
+                                    'rood'
+                                );
+
+                                continue;
+                            }
+
+                            foreach ($rijData as $veld => $waarde) {
+                                $rijData[$veld] = trim((string)($waarde ?? ''));
+                            }
+
+                            $roepnaam = $rijData['roepnaam'] ?? '';
+                            $achternaam = $rijData['achternaam'] ?? '';
+
+                            $geboortedatum = csvImportMaakDatum(
+                                $rijData['geboortedatum'] ?? ''
+                            );
+
+                            $naam = trim($roepnaam . ' ' . $achternaam);
+
+                            // Lidnummers uit de verschillende mogelijke CSV-kolommen halen.
+                            $lidnummer = trim((string)(
+                                $rijData['lidnummer']
+                                ?? $rijData['lidnummer_oud']
+                                ?? $rijData['oud_lidnummer']
+                                ?? ''
+                            ));
+
+                            $oudeLidnummers = preg_split(
+                                '/[|,;\s]+/',
+                                trim((string)($rijData['oude_lidnummers'] ?? '')),
+                                -1,
+                                PREG_SPLIT_NO_EMPTY
+                            ) ?: [];
+
+                            if ($lidnummer !== '') {
+                                $oudeLidnummers[] = $lidnummer;
+                            }
+
+                            $oudeLidnummers = array_values(
+                                array_unique(
+                                    array_filter(
+                                        array_map('trim', $oudeLidnummers)
+                                    )
+                                )
+                            );
+
+                            if (
+                                $roepnaam === ''
+                                || $achternaam === ''
+                                || $geboortedatum === null
+                            ) {
+
+                                csvImportResultaat(
+                                    $resultaten,
+                                    $aantalFout,
+                                    $regelNummer,
+                                    $naam,
+                                    'Fout: naam of geboortedatum ontbreekt of is ongeldig',
+                                    'rood'
+                                );
+
+                                continue;
+                            }
+
+                            // Dezelfde persoon niet tweemaal uit één CSV-bestand importeren.
+                            $voorvoegselRuw = trim(
+                                (string)($rijData['voorvoegsel'] ?? '')
+                            );
+
+                            $identiteit = csvImportKlein(
+                                $roepnaam
+                                    . '|'
+                                    . $voorvoegselRuw
+                                    . '|'
+                                    . $achternaam
+                                    . '|'
+                                    . $geboortedatum
+                            );
+
+                            if (isset($gezienInBestand[$identiteit])) {
+
+                                csvImportResultaat(
+                                    $resultaten,
+                                    $aantalDubbel,
+                                    $regelNummer,
+                                    $naam,
+                                    'Dubbele regel in dit CSV-bestand; overgeslagen',
+                                    'oranje'
+                                );
+
+                                continue;
+                            }
+
+                            $gezienInBestand[$identiteit] = true;
+
+                            // Optionele deelnemergegevens.
+                            $voorvoegsel = csvImportLeegNaarNull(
+                                $rijData['voorvoegsel'] ?? ''
+                            );
+
+                            $woonplaats = csvImportLeegNaarNull(
+                                $rijData['woonplaats'] ?? ''
+                            );
+
+                            $telefoon = csvImportLeegNaarNull(
+                                $rijData['telefoon'] ?? ''
+                            );
+
+                            $telefoon2 = csvImportLeegNaarNull(
+                                $rijData['telefoon2'] ?? ''
+                            );
+
+                            $adres = csvImportLeegNaarNull(
+                                $rijData['adres'] ?? ''
+                            );
+
+                            $postcode = csvImportLeegNaarNull(
+                                $rijData['postcode'] ?? ''
+                            );
+
+                            $vereniging = csvImportLeegNaarNull(
+                                $rijData['vereniging'] ?? ''
+                            );
+
+                            $kledingmaat = csvImportLeegNaarNull(
+                                $rijData['kledingmaat'] ?? ''
+                            );
+
+                            // Geslacht normaliseren.
+                            $geslachtTekst = csvImportKlein(
+                                trim((string)($rijData['geslacht'] ?? ''))
+                            );
+
+                            if (
+                                in_array(
+                                    $geslachtTekst,
+                                    ['m', 'man', 'jongen'],
+                                    true
+                                )
+                            ) {
+                                $geslacht = 'man';
+                            } elseif (
+                                in_array(
+                                    $geslachtTekst,
+                                    ['v', 'vrouw', 'meisje'],
+                                    true
+                                )
+                            ) {
+                                $geslacht = 'vrouw';
+                            } else {
+                                $geslacht = null;
+                            }
+
+                            // Keepervoorkeur normaliseren.
+                            $keeperTekst = csvImportKlein(
+                                trim((string)($rijData['keeper'] ?? ''))
+                            );
+
+                            $keeper = in_array(
+                                $keeperTekst,
+                                ['ja', '1', 'x', 'true', 'yes'],
+                                true
+                            ) ? 1 : 0;
+
+                            try {
+
+                                $bestaandeDeelnemer = null;
+                                $lidnummerConflict = false;
+
+                                // Eerst bestaande lidnummerkoppelingen controleren.
+                                foreach ($oudeLidnummers as $nummer) {
+
+                                    if (!isset($lidnummerKoppelingen[$nummer])) {
+                                        continue;
+                                    }
+
+                                    $gekoppeldDeelnemerId = (int)$lidnummerKoppelingen[$nummer];
+
+                                    $controleQuery = $pdo->prepare(
+                                        'SELECT deelnemer_id, roepnaam, voorvoegsel,
+                                                achternaam, geboortedatum
+                                         FROM deelnemer
+                                         WHERE deelnemer_id = ?'
+                                    );
+
+                                    $controleQuery->execute([
+                                        $gekoppeldDeelnemerId
+                                    ]);
+
+                                    $gekoppeldeDeelnemer = $controleQuery->fetch(
+                                        PDO::FETCH_ASSOC
+                                    );
+
+                                    if (!$gekoppeldeDeelnemer) {
+                                        break;
+                                    }
+
+                                    $zelfdePersoon =
+                                        (string)$gekoppeldeDeelnemer['geboortedatum'] === $geboortedatum
+                                        && csvImportKlein(
+                                            trim((string)$gekoppeldeDeelnemer['roepnaam'])
+                                        ) === csvImportKlein($roepnaam)
+                                        && csvImportKlein(
+                                            trim((string)$gekoppeldeDeelnemer['achternaam'])
+                                        ) === csvImportKlein($achternaam);
+
+                                    if ($zelfdePersoon) {
+
+                                        $bestaandeDeelnemer = $gekoppeldeDeelnemer;
+                                    } else {
+
+                                        $controleId = hash(
+                                            'sha256',
+                                            $nummer . '|' . $naam . '|' . $geboortedatum
+                                        );
+
+                                        $lidnummerControles[$controleId] = [
+                                            'lidnummer' => $nummer,
+                                            'roepnaam' => $roepnaam,
+                                            'voorvoegsel' => $voorvoegsel ?? '',
+                                            'achternaam' => $achternaam,
+                                            'geboortedatum' => $geboortedatum,
+                                            'gekoppeld_deelnemer_id' => $gekoppeldDeelnemerId,
+                                            'gevonden_op' => date('Y-m-d H:i:s')
+                                        ];
+
+                                        $lidnummerConflict = true;
+                                    }
+
+                                    break;
+                                }
+
+                                if ($lidnummerConflict) {
+
+                                    csvImportResultaat(
+                                        $resultaten,
+                                        $aantalDubbel,
+                                        $regelNummer,
+                                        $naam,
+                                        'Controle nodig: dit lidnummer is aan andere gegevens gekoppeld',
+                                        'oranje'
+                                    );
+
+                                    continue;
+                                }
+
+                                // Als er geen geldige lidnummerkoppeling is, zoek op volledige identiteit.
+                                if ($bestaandeDeelnemer === null) {
+
+                                    $zoekQuery = $pdo->prepare(
+                                        "SELECT deelnemer_id, roepnaam, voorvoegsel,
+                                                achternaam, geboortedatum
+                                         FROM deelnemer
+                                         WHERE LOWER(roepnaam) = LOWER(?)
+                                           AND LOWER(COALESCE(voorvoegsel, '')) = LOWER(?)
+                                           AND LOWER(achternaam) = LOWER(?)
+                                           AND geboortedatum = ?
+                                         LIMIT 2"
+                                    );
+
+                                    $zoekQuery->execute([
+                                        $roepnaam,
+                                        (string)($voorvoegsel ?? ''),
+                                        $achternaam,
+                                        $geboortedatum
+                                    ]);
+
+                                    $gevondenDeelnemers = $zoekQuery->fetchAll(
+                                        PDO::FETCH_ASSOC
+                                    );
+
+                                    if (count($gevondenDeelnemers) > 1) {
+
+                                        csvImportResultaat(
+                                            $resultaten,
+                                            $aantalDubbel,
+                                            $regelNummer,
+                                            $naam,
+                                            'Controle nodig: meerdere deelnemers komen overeen',
+                                            'oranje'
+                                        );
+
+                                        continue;
+                                    }
+
+                                    $bestaandeDeelnemer = $gevondenDeelnemers[0] ?? null;
+                                }
+
+                                // De deelnemer opzoeken of nieuw aanmaken.
+                                if ($bestaandeDeelnemer !== null) {
+
+                                    $deelnemerId = (int)$bestaandeDeelnemer['deelnemer_id'];
+                                    $soortDeelnemer = 'bestaand';
+                                } else {
+
+                                    $soortDeelnemer = 'nieuw';
+                                }
+
+                                // Per regel in een transactie, zodat testmodus exact kan terugdraaien.
+                                $pdo->beginTransaction();
+
+                                if ($soortDeelnemer === 'nieuw') {
+
+                                    $nieuwQuery = $pdo->prepare(
+                                        'INSERT INTO deelnemer
+                                            (
+                                                roepnaam,
+                                                voorvoegsel,
+                                                achternaam,
+                                                geboortedatum,
+                                                woonplaats,
+                                                telefoon,
+                                                geslacht,
+                                                adres,
+                                                postcode,
+                                                telefoon2
+                                            )
+                                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                                    );
+
+                                    $nieuwQuery->execute([
+                                        $roepnaam,
+                                        $voorvoegsel,
+                                        $achternaam,
+                                        $geboortedatum,
+                                        $woonplaats,
+                                        $telefoon,
+                                        $geslacht,
+                                        $adres,
+                                        $postcode,
+                                        $telefoon2
+                                    ]);
+
+                                    $deelnemerId = (int)$pdo->lastInsertId();
+                                }
+
+                                // Inschrijving voor de geselecteerde nieuwste editie toevoegen.
+                                $inschrijvingQuery = $pdo->prepare(
+                                    'INSERT INTO inschrijving
+                                        (
+                                            editie_id,
+                                            deelnemer_id,
+                                            vereniging,
+                                            kledingmaat,
+                                            keeper_voorkeur
+                                        )
+                                     VALUES (?, ?, ?, ?, ?)'
+                                );
+
+                                $inschrijvingQuery->execute([
+                                    $editieId,
+                                    $deelnemerId,
+                                    $vereniging,
+                                    $kledingmaat,
+                                    $keeper
+                                ]);
+
+                                if ($testModus) {
+
+                                    $pdo->rollBack();
+                                } else {
+
+                                    $pdo->commit();
+
+                                    // Lidnummers pas koppelen na een echte import.
+                                    foreach ($oudeLidnummers as $nummer) {
+
+                                        if (
+                                            !isset($nieuweLidnummerKoppelingen[$nummer])
+                                            || (int)$nieuweLidnummerKoppelingen[$nummer] === $deelnemerId
+                                        ) {
+                                            $nieuweLidnummerKoppelingen[$nummer] = $deelnemerId;
+                                        }
+                                    }
+                                }
+
+                                if ($soortDeelnemer === 'nieuw') {
+
+                                    csvImportResultaat(
+                                        $resultaten,
+                                        $aantalNieuw,
+                                        $regelNummer,
+                                        $naam,
+                                        'Nieuwe deelnemer + inschrijving',
+                                        'groen'
+                                    );
+                                } else {
+
+                                    csvImportResultaat(
+                                        $resultaten,
+                                        $aantalBestaand,
+                                        $regelNummer,
+                                        $naam,
+                                        'Bestaande deelnemer gekoppeld; inschrijving toegevoegd',
+                                        'blauw'
+                                    );
+                                }
+                            } catch (Throwable $fout) {
+
+                                if ($pdo->inTransaction()) {
+                                    $pdo->rollBack();
+                                }
+
+                                $sqlState = $fout instanceof PDOException
+                                    ? (string)$fout->getCode()
+                                    : '';
+
+                                if ($sqlState === '23000') {
+
+                                    csvImportResultaat(
+                                        $resultaten,
+                                        $aantalDubbel,
+                                        $regelNummer,
+                                        $naam,
+                                        'Overgeslagen: al ingeschreven voor deze editie',
+                                        'oranje'
+                                    );
+                                } else {
+
+                                    error_log(
+                                        'CSV-import regel '
+                                            . $regelNummer
+                                            . ': '
+                                            . $fout->getMessage()
+                                    );
+
+                                    csvImportResultaat(
+                                        $resultaten,
+                                        $aantalFout,
+                                        $regelNummer,
+                                        $naam,
+                                        'Fout in de database; bekijk het PHP-foutlogboek',
+                                        'rood'
+                                    );
                                 }
                             }
                         }
 
-                        if ($soort == 'nieuw') {
-                            $resultaten[] = [$regelNummer, $naam, 'Nieuwe deelnemer + inschrijving', 'groen'];
-                            $aantalNieuw++;
-                        } else {
-                            $resultaten[] = [$regelNummer, $naam, 'Bestaande deelnemer gekoppeld; inschrijving toegevoegd', 'blauw'];
-                            $aantalBestaand++;
-                        }
+                        // Lidnummers en eventuele conflictcontroles bewaren bij een echte import.
+                        if (
+                            !$testModus
+                            && (
+                                $nieuweLidnummerKoppelingen !== $lidnummerKoppelingen
+                                || $lidnummerControles !== ($extraData['lidnummer_controles'] ?? [])
+                            )
+                        ) {
 
-                    } catch (PDOException $e) {
-                        $pdo->rollBack();
+                            $extraData['lidnummers'] = $nieuweLidnummerKoppelingen;
+                            $extraData['lidnummer_controles'] = $lidnummerControles;
 
-                        // Dubbel
-                        if ($e->getCode() == 23000) {
-                            $resultaten[] = [$regelNummer, $naam, 'Overgeslagen: al ingeschreven voor deze editie', 'oranje'];
-                            $aantalDubbel++;
-                        } else {
-                            $resultaten[] = [$regelNummer, $naam, 'Fout in de database', 'rood'];
-                            $aantalFout++;
+                            try {
+
+                                $opslag->schrijf($extraData);
+                            } catch (Throwable $opslagFout) {
+
+                                error_log(
+                                    'Lidnummeropslag: '
+                                        . $opslagFout->getMessage()
+                                );
+
+                                $melding = 'De deelnemers zijn verwerkt, maar de historische lidnummers of controlepunten konden niet worden opgeslagen. Controleer de map data.';
+                            }
                         }
                     }
                 }
-            }
+            } catch (Throwable $fout) {
 
-            fclose($bestand);
-            if (!$testModus && ($nieuweLidnummerKoppelingen !== $lidnummerKoppelingen || $lidnummerControles !== ($extraData['lidnummer_controles'] ?? []))) {
-                $extraData['lidnummers'] = $nieuweLidnummerKoppelingen;
-                $extraData['lidnummer_controles'] = $lidnummerControles;
-                try {
-                    $opslag->schrijf($extraData);
-                } catch (Throwable $e) {
-                    error_log('Lidnummeropslag: ' . $e->getMessage());
-                    $melding = 'De import is uitgevoerd, maar de historische lidnummers of controlepunten konden niet worden opgeslagen. Controleer de map data.';
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
                 }
+
+                error_log('CSV-import: ' . $fout->getMessage());
+
+                $melding = 'De import kon niet worden uitgevoerd. Controleer het CSV-bestand en de database-instellingen.';
+            } finally {
+
+                fclose($bestand);
             }
         }
     }
 }
 
-// Kleuren
+// Veiligheidsnet voor alle variabelen die in de HTML worden getoond.
+$melding = isset($melding) && is_string($melding) ? $melding : '';
+$resultaten = isset($resultaten) && is_array($resultaten) ? $resultaten : [];
+
+$aantalNieuw = isset($aantalNieuw) ? (int)$aantalNieuw : 0;
+$aantalBestaand = isset($aantalBestaand) ? (int)$aantalBestaand : 0;
+$aantalDubbel = isset($aantalDubbel) ? (int)$aantalDubbel : 0;
+$aantalFout = isset($aantalFout) ? (int)$aantalFout : 0;
+
+$testModus = isset($testModus) ? (bool)$testModus : false;
+
 $kleuren = [
-    'groen'  => '#2e7d32',
-    'blauw'  => '#1b4d5f',
+    'groen' => '#2e7d32',
+    'blauw' => '#1b4d5f',
     'oranje' => '#c77700',
-    'rood'   => '#b3222e',
+    'rood' => '#b3222e'
 ];
 ?>
+
 <!DOCTYPE html>
 <html lang="nl">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <link rel="stylesheet" href="../Css/Stylesheet.css">
+
     <title>CSV importeren</title>
 </head>
 
 <body>
-    <?php include('../Includes/Navigatie.php') ?>
+
+    <?php include __DIR__ . '/../Includes/Navigatie.php'; ?>
 
     <main>
+
         <h1>CSV importeren</h1>
 
         <p class="page-intro">
-            Importeer hier het CSV-bestand uit het bestaande inschrijfsysteem. Deelnemers komen na de controle in de database.
+            Importeer hier het CSV-bestand uit het bestaande inschrijfsysteem.
+            Deelnemers komen na de controle in de database.
         </p>
+
         <div class="notice notice-info">
             <strong>Veilig importeren</strong><br>
-            Laat "Alleen testen" aangevinkt om eerst te controleren. Pas als het resultaat klopt, haal je het vinkje weg en voer je de import opnieuw uit.
-            De import herkent minimaal roepnaam, achternaam en geboortedatum. Historische lidnummers kunnen worden meegegeven als lidnummer of oude_lidnummers. Conflicten kun je controleren op de pagina Lidnummers.
+            Laat "Alleen testen" aangevinkt om eerst te controleren.
+            Pas als het resultaat klopt, haal je het vinkje weg en voer je de import opnieuw uit.
+            De import herkent minimaal roepnaam, achternaam en geboortedatum.
+            Historische lidnummers kunnen worden meegegeven als lidnummer of oude_lidnummers.
+            Conflicten kun je controleren op de pagina Lidnummers.
         </div>
 
         <form action="ImportCsv.php" method="post" enctype="multipart/form-data">
+
             <?php csrfVeld(); ?>
+
             <label for="csvbestand">CSV-bestand</label>
-            <input type="file" id="csvbestand" name="csvbestand" accept=".csv" required>
+
+            <input
+                type="file"
+                id="csvbestand"
+                name="csvbestand"
+                accept=".csv,text/csv"
+                required>
 
             <label>
-                <input type="checkbox" name="testmodus" value="1" checked>
+                <input
+                    type="checkbox"
+                    name="testmodus"
+                    value="1"
+                    checked>
                 Alleen testen — niets opslaan
             </label>
 
             <input type="submit" value="Importeren">
+
         </form>
 
-        <?php if ($melding != '') { ?>
-            <p style="color:#b3222e; font-weight:bold;"><?= htmlspecialchars($melding) ?></p>
-        <?php } ?>
+        <?php if ($melding !== ''): ?>
 
-        <?php if (count($resultaten) > 0) { ?>
-            <h2>Resultaat <?= $testModus ? '(test, niets opgeslagen)' : '' ?></h2>
+            <p style="color:#b3222e; font-weight:bold;">
+                <?= htmlspecialchars(
+                    $melding,
+                    ENT_QUOTES | ENT_SUBSTITUTE,
+                    'UTF-8'
+                ) ?>
+            </p>
+
+        <?php endif; ?>
+
+        <?php if (count($resultaten) > 0): ?>
+
+            <h2>
+                Resultaat
+                <?= $testModus ? '(test, niets opgeslagen)' : '' ?>
+            </h2>
 
             <p>
                 <strong><?= $aantalNieuw ?></strong> nieuw,
@@ -336,6 +888,7 @@ $kleuren = [
             </p>
 
             <table>
+
                 <thead>
                     <tr>
                         <th>Regel</th>
@@ -343,20 +896,51 @@ $kleuren = [
                         <th>Status</th>
                     </tr>
                 </thead>
+
                 <tbody>
-                    <?php foreach ($resultaten as $r) { ?>
+
+                    <?php foreach ($resultaten as $resultaat): ?>
+
                         <tr>
-                            <td><?= $r[0] ?></td>
-                            <td><?= htmlspecialchars($r[1]) ?></td>
-                            <td style="color:<?= $kleuren[$r[3]] ?>; font-weight:bold;">
-                                <?= htmlspecialchars($r[2]) ?>
+
+                            <td>
+                                <?= (int)($resultaat[0] ?? 0) ?>
                             </td>
+
+                            <td>
+                                <?= htmlspecialchars(
+                                    (string)($resultaat[1] ?? ''),
+                                    ENT_QUOTES | ENT_SUBSTITUTE,
+                                    'UTF-8'
+                                ) ?>
+                            </td>
+
+                            <td style="color:<?= htmlspecialchars(
+                                                    $kleuren[$resultaat[3] ?? ''] ?? '#333333',
+                                                    ENT_QUOTES,
+                                                    'UTF-8'
+                                                ) ?>; font-weight:bold;">
+
+                                <?= htmlspecialchars(
+                                    (string)($resultaat[2] ?? ''),
+                                    ENT_QUOTES | ENT_SUBSTITUTE,
+                                    'UTF-8'
+                                ) ?>
+
+                            </td>
+
                         </tr>
-                    <?php } ?>
+
+                    <?php endforeach; ?>
+
                 </tbody>
+
             </table>
-        <?php } ?>
+
+        <?php endif; ?>
+
     </main>
 
 </body>
-</html>
+
+</html> 

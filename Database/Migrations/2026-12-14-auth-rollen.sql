@@ -1,5 +1,5 @@
 -- Voer dit eenmalig uit op de bestaande Voetbaldagen-database.
--- De applicatie gebruikt de rollen ADMIN, ORGANISATIE en KADERLID.
+-- De applicatie gebruikt de rollen BEHEERDER en KADERLID. Gewone accounts krijgen geen toegang tot beheerpagina's.
 -- Bestaande accountgegevens blijven behouden.
 ALTER TABLE account MODIFY rol VARCHAR(20) NOT NULL;
 

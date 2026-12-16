@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
+vereistBeheerToegang();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') controleerCsrf();
 require_once __DIR__ . '/../Database/Connection.php';
 require_once __DIR__ . '/../Classes/BestandsOpslag.php';

@@ -4,6 +4,7 @@ require_once __DIR__ . '/../Includes/Beveiliging.php';
 $terug = $_POST['terug'] ?? '';
 $toegestanePaginas = [
     '/voetbaldagen/Index.php',
+    '/voetbaldagen/Pages/Edities.php',
     '/voetbaldagen/Pages/Deelnemers.php',
     '/voetbaldagen/Pages/Kaderleden.php',
     '/voetbaldagen/Pages/Teams.php',
@@ -32,55 +33,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         session_destroy();
-    } elseif ($actie === 'inloggen' || $actie === 'registreren') {
+    } elseif ($actie === 'inloggen') {
         require_once __DIR__ . '/../Classes/Account.php';
         $account = new Account();
         $email = tekstVeld($_POST, 'email');
         $wachtwoord = $_POST['wachtwoord'] ?? '';
         $wachtwoord = is_string($wachtwoord) ? $wachtwoord : '';
 
-        if ($actie === 'registreren') {
-            $wachtwoord2 = $_POST['wachtwoord2'] ?? '';
-            $wachtwoord2 = is_string($wachtwoord2) ? $wachtwoord2 : '';
-
-            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $_SESSION['account_fout'] = 'Vul een geldig e-mailadres in.';
-            } elseif (strlen($wachtwoord) < 8 || strlen($wachtwoord) > 4096) {
-                $_SESSION['account_fout'] = 'Je wachtwoord moet minimaal 8 tekens zijn.';
-            } elseif ($wachtwoord !== $wachtwoord2) {
-                $_SESSION['account_fout'] = 'De wachtwoorden zijn niet hetzelfde.';
-            } elseif ($account->emailBestaat($email)) {
-                $_SESSION['account_fout'] = 'Er bestaat al een account met dit e-mailadres.';
-            } else {
-                try {
-                    $accountId = $account->registreren($email, $wachtwoord);
-                } catch (PDOException $e) {
-                    if ($e->getCode() !== '23000') {
-                        throw $e;
-                    }
-                    $accountId = false;
-                }
-
-                if ($accountId === false) {
-                    $_SESSION['account_fout'] = 'Dit e-mailadres is niet gekoppeld aan een beschikbaar kaderlid. Neem contact op met de beheerder.';
-                } else {
-                    $gebruiker = $account->inloggen($email, $wachtwoord);
-                    startSessie($gebruiker);
-                }
-            }
-
-            if (isset($_SESSION['account_fout'])) {
-                $_SESSION['account_modal'] = 'registreren';
-            }
-        } else {
+        try {
             $gebruiker = $account->inloggen($email, $wachtwoord);
 
             if ($gebruiker) {
                 startSessie($gebruiker);
             } else {
-                $_SESSION['account_fout'] = 'E-mailadres of wachtwoord klopt niet.';
+                $_SESSION['account_fout'] = 'E-mailadres of wachtwoord klopt niet, of het account is niet actief.';
                 $_SESSION['account_modal'] = 'inloggen';
             }
+        } catch (Throwable $e) {
+            error_log('Inloggen: ' . $e->getMessage());
+            $_SESSION['account_fout'] = 'Inloggen is tijdelijk niet mogelijk. Probeer het later opnieuw.';
+            $_SESSION['account_modal'] = 'inloggen';
         }
     }
 }

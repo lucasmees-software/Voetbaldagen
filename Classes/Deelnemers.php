@@ -12,7 +12,7 @@ class Deelnemers
     public function ophalen(): array
     {
         $stmt = $this->conn->query(
-            "SELECT deelnemer_id, roepnaam, voorvoegsel, achternaam, geboortedatum, woonplaats, telefoon
+            "SELECT *
              FROM deelnemer
              ORDER BY achternaam, roepnaam"
         );
@@ -30,8 +30,10 @@ class Deelnemers
     // deelnemer opslaan
     public function toevoegen($data)
     {
-        $sql = "INSERT INTO deelnemer (roepnaam, voorvoegsel, achternaam, geboortedatum, woonplaats, telefoon)
-                VALUES (:roepnaam, :voorvoegsel, :achternaam, :geboortedatum, :woonplaats, :telefoon)";
+        $sql = "INSERT INTO deelnemer
+                (roepnaam, voorvoegsel, achternaam, geboortedatum, woonplaats, telefoon, geslacht, adres, postcode, telefoon2)
+                VALUES
+                (:roepnaam, :voorvoegsel, :achternaam, :geboortedatum, :woonplaats, :telefoon, :geslacht, :adres, :postcode, :telefoon2)";
 
         $stmt = $this->conn->prepare($sql);
 
@@ -43,6 +45,10 @@ class Deelnemers
             'geboortedatum' => empty($data['geboortedatum']) ? null : $data['geboortedatum'],
             'woonplaats'    => trim($data['woonplaats'] ?? '') ?: null,
             'telefoon'      => trim($data['telefoon'] ?? '') ?: null,
+            'geslacht'      => trim($data['geslacht'] ?? '') ?: null,
+            'adres'         => trim($data['adres'] ?? '') ?: null,
+            'postcode'      => trim($data['postcode'] ?? '') ?: null,
+            'telefoon2'     => trim($data['telefoon2'] ?? '') ?: null,
         ]);
     }
 
@@ -51,7 +57,8 @@ class Deelnemers
     {
         $sql = "UPDATE deelnemer
                 SET roepnaam = :roepnaam, voorvoegsel = :voorvoegsel, achternaam = :achternaam,
-                    geboortedatum = :geboortedatum, woonplaats = :woonplaats, telefoon = :telefoon
+                    geboortedatum = :geboortedatum, woonplaats = :woonplaats, telefoon = :telefoon,
+                    geslacht = :geslacht, adres = :adres, postcode = :postcode, telefoon2 = :telefoon2
                 WHERE deelnemer_id = :id";
 
         $stmt = $this->conn->prepare($sql);
@@ -63,6 +70,10 @@ class Deelnemers
             'geboortedatum' => empty($data['geboortedatum']) ? null : $data['geboortedatum'],
             'woonplaats'    => trim($data['woonplaats'] ?? '') ?: null,
             'telefoon'      => trim($data['telefoon'] ?? '') ?: null,
+            'geslacht'      => trim($data['geslacht'] ?? '') ?: null,
+            'adres'         => trim($data['adres'] ?? '') ?: null,
+            'postcode'      => trim($data['postcode'] ?? '') ?: null,
+            'telefoon2'     => trim($data['telefoon2'] ?? '') ?: null,
             'id'            => $id,
         ]);
     }

@@ -65,9 +65,23 @@ function vereistInloggen(): void
 function vereistRol(array $rollen): void
 {
     vereistInloggen();
-    $rol = $_SESSION['account_rol'] ?? '';
-    if (!in_array($rol, $rollen, true)) {
+    $rol = strtoupper(trim((string) ($_SESSION['account_rol'] ?? '')));
+    $toegestaneRollen = array_map(
+        static fn($waarde) => strtoupper(trim((string) $waarde)),
+        $rollen
+    );
+
+    if (!in_array($rol, $toegestaneRollen, true)) {
         http_response_code(403);
         exit('Je hebt geen toegang tot deze pagina.');
     }
+}
+
+/**
+ * Alle beheerpagina's zijn uitsluitend voor kaderleden en de hoofdbeheerder.
+ * Een gewoon account krijgt nooit toegang tot beheeracties.
+ */
+function vereistBeheerToegang(): void
+{
+    vereistRol(['KADERLID', 'BEHEERDER']);
 }

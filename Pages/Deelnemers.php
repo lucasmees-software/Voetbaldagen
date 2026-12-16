@@ -3,15 +3,7 @@
 
 require_once __DIR__ . '/../Includes/Beveiliging.php';
 
-vereistInloggen();
-
-// Alleen kaderleden mogen deze pagina gebruiken.
-$rol = strtoupper(trim($_SESSION['rol'] ?? ''));
-
-if ($rol !== 'KADERLID') {
-    http_response_code(403);
-    exit('Je hebt geen toegang tot deze pagina. Alleen kaderleden mogen deelnemers beheren.');
-}
+vereistBeheerToegang();
 
 require_once __DIR__ . '/../Database/Connection.php';
 require_once __DIR__ . '/../Classes/Deelnemers.php';
@@ -63,6 +55,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $geboortedatum = trim($_POST['geboortedatum'] ?? '');
         $woonplaats = trim($_POST['woonplaats'] ?? '');
         $telefoon = trim($_POST['telefoon'] ?? '');
+        $geslacht = trim($_POST['geslacht'] ?? '');
+        $adres = trim($_POST['adres'] ?? '');
+        $postcode = trim($_POST['postcode'] ?? '');
+        $telefoon2 = trim($_POST['telefoon2'] ?? '');
 
         if ($roepnaam === '' || $achternaam === '') {
             $melding = 'Vul minimaal een roepnaam en achternaam in.';
@@ -98,6 +94,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         : null,
                     'woonplaats' => $woonplaats,
                     'telefoon' => $telefoon,
+                    'geslacht' => $geslacht,
+                    'adres' => $adres,
+                    'postcode' => $postcode,
+                    'telefoon2' => $telefoon2,
                 ];
 
                 try {
@@ -164,6 +164,12 @@ $lijst = $deelnemers->ophalen();
     <title>Deelnemers | Jeugdvoetbaldagen</title>
 
     <link rel="stylesheet" href="../Css/Stylesheet.css?v=12">
+    <style>
+        .deelnemer-alle-velden { display:grid; grid-template-columns:minmax(120px, 1fr) 2fr; gap:4px 12px; margin:10px 0; min-width:220px; }
+        .deelnemer-alle-velden dt { font-weight:700; color:#536153; }
+        .deelnemer-alle-velden dd { margin:0; overflow-wrap:anywhere; }
+        .deelnemers-overzicht details summary { cursor:pointer; font-weight:600; }
+    </style>
 </head>
 
 <body class="page-deelnemers">
@@ -259,6 +265,42 @@ $lijst = $deelnemers->ophalen();
                     value="<?= deelnemerH($bewerk['telefoon'] ?? '') ?>"
                 >
 
+                <label for="telefoon2">Tweede telefoonnummer</label>
+                <input
+                    type="text"
+                    id="telefoon2"
+                    name="telefoon2"
+                    maxlength="35"
+                    value="<?= deelnemerH($bewerk['telefoon2'] ?? '') ?>"
+                >
+
+                <label for="geslacht">Geslacht</label>
+                <input
+                    type="text"
+                    id="geslacht"
+                    name="geslacht"
+                    maxlength="20"
+                    value="<?= deelnemerH($bewerk['geslacht'] ?? '') ?>"
+                >
+
+                <label for="adres">Adres</label>
+                <input
+                    type="text"
+                    id="adres"
+                    name="adres"
+                    maxlength="150"
+                    value="<?= deelnemerH($bewerk['adres'] ?? '') ?>"
+                >
+
+                <label for="postcode">Postcode</label>
+                <input
+                    type="text"
+                    id="postcode"
+                    name="postcode"
+                    maxlength="20"
+                    value="<?= deelnemerH($bewerk['postcode'] ?? '') ?>"
+                >
+
                 <button type="submit">
                     <?= $bewerk ? 'Wijzigingen opslaan' : 'Deelnemer toevoegen' ?>
                 </button>
@@ -289,6 +331,7 @@ $lijst = $deelnemers->ophalen();
                             <th>Geboortedatum</th>
                             <th>Woonplaats</th>
                             <th>Telefoon</th>
+                            <th>Alle velden</th>
                             <th>Acties</th>
                         </tr>
                     </thead>
@@ -317,6 +360,18 @@ $lijst = $deelnemers->ophalen();
 
                                 <td>
                                     <?= deelnemerH($deelnemer['telefoon'] ?? '') ?>
+                                </td>
+
+                                <td>
+                                    <details>
+                                        <summary>Alle velden bekijken</summary>
+                                        <dl class="deelnemer-alle-velden">
+                                            <?php foreach ($deelnemer as $veldNaam => $veldWaarde): ?>
+                                                <dt><?= deelnemerH(ucfirst(str_replace('_', ' ', (string) $veldNaam))) ?></dt>
+                                                <dd><?= deelnemerH($veldWaarde === null || $veldWaarde === '' ? '—' : $veldWaarde) ?></dd>
+                                            <?php endforeach; ?>
+                                        </dl>
+                                    </details>
                                 </td>
 
                                 <td>

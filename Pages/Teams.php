@@ -1,16 +1,19 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
+vereistBeheerToegang();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
 require_once __DIR__ . '/../Database/Connection.php';
+require_once __DIR__ . '/../Includes/Edities.php';
 require_once __DIR__ . '/../Classes/Teams.php';
 
 $teams = new Teams($pdo);
+$geselecteerdeEditie = haalGeselecteerdeEditie($pdo);
+$geselecteerdeEditieId = (int) ($geselecteerdeEditie['editie_id'] ?? 0);
 $melding = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     controleerCsrf();
-    vereistInloggen();
+    vereistBeheerToegang();
 
     $actie = tekstVeld($_POST, 'actie');
     $id = positiefGetal($_POST['basisteam_id'] ?? null);
@@ -57,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$lijst = $teams->ophalen();
+$lijst = $teams->ophalen($geselecteerdeEditieId > 0 ? $geselecteerdeEditieId : null);
 $edities = $teams->ophalenEdities();
 $ingelogd = !empty($_SESSION['account_id']);
 ?>
@@ -69,7 +72,6 @@ $ingelogd = !empty($_SESSION['account_id']);
     <link rel="stylesheet" href="../Css/Stylesheet.css">
 </head>
 <body>
-    <body>
         <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
 
     <div class="service-strip">
@@ -89,6 +91,9 @@ $ingelogd = !empty($_SESSION['account_id']);
 
 <main>
     <h1>Teams</h1>
+    <?php if ($geselecteerdeEditie): ?>
+        <p>Geselecteerde editie: <strong><?= h($geselecteerdeEditie['naam']) ?></strong></p>
+    <?php endif; ?>
 
     <?php if ($melding !== ''): ?>
         <p class="melding"><?= h($melding) ?></p>
@@ -139,7 +144,7 @@ $ingelogd = !empty($_SESSION['account_id']);
                     <label>Editie *</label>
                     <select name="editie_id" required>
                         <?php foreach ($edities as $editie): ?>
-                            <option value="<?= (int) $editie['editie_id'] ?>"><?= h($editie['naam']) ?></option>
+                            <option value="<?= (int) $editie['editie_id'] ?>" <?= (int) $editie['editie_id'] === $geselecteerdeEditieId ? 'selected' : '' ?>><?= h($editie['naam']) ?></option>
                         <?php endforeach; ?>
                     </select>
 
@@ -168,7 +173,7 @@ $ingelogd = !empty($_SESSION['account_id']);
                     <label>Editie *</label>
                     <select name="editie_id" id="bewerkEditie" required>
                         <?php foreach ($edities as $editie): ?>
-                            <option value="<?= (int) $editie['editie_id'] ?>"><?= h($editie['naam']) ?></option>
+                            <option value="<?= (int) $editie['editie_id'] ?>" <?= (int) $editie['editie_id'] === $geselecteerdeEditieId ? 'selected' : '' ?>><?= h($editie['naam']) ?></option>
                         <?php endforeach; ?>
                     </select>
 

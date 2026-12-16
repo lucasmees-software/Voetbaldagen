@@ -1,7 +1,9 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
-if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
+vereistBeheerToegang();
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    controleerCsrf();
+}
 
 
 $klassePad = __DIR__ . '/../Classes/BroodLijst.php';
@@ -93,11 +95,11 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
         <?php if ($foutmelding !== ''): ?>
             <div class="alert-error"><?= htmlspecialchars($foutmelding, ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
- 
+
         <div class="hero-card">
             <div class="hero-kicker"> Voetbaldagen Horst • Lunch &amp; Snacks</div>
             <h1>Broodjes</h1>
-            <p class="uitleg">  
+            <p class="uitleg">
                 Keuzemoment maandag: vul de bestelling voor maandag en dinsdag in. Keuzemoment woensdag: vul woensdag, donderdag en vrijdag in. Ma–do: twee belegkeuzes of één belegkeuze met optioneel een krentenbol. Vrijdag: één gewone belegkeuze en één snack (frikandel of kroket).
             </p>
 
@@ -222,7 +224,6 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
                                             <?php endforeach; ?>
                                         </select>
                                     </td>
-
                                     <?php if (!$isVrijdag): ?>
                                         <td>
                                             <select name="broodje2" form="<?= htmlspecialchars($formId, ENT_QUOTES, 'UTF-8') ?>">
@@ -359,10 +360,11 @@ $isVrijdag = ($geselecteerdeDag === 'vrijdag');
                 bal.style.left = links + '%';
                 bal.style.animationDuration = duur + 's';
                 bal.style.animationDelay = vertraging + 's';
-                
+
                 layer.appendChild(bal);
             }
         })();
     </script>
 </body>
+
 </html>

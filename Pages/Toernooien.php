@@ -1,16 +1,20 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistInloggen();
+vereistBeheerToegang();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
 
 // Verbinding
-require_once '../Database/Connection.php';
+require_once __DIR__ . '/../Database/Connection.php';
+require_once __DIR__ . '/../Includes/Edities.php';
 
 $melding = '';
 
 // Editie
-$editie = $pdo->query("SELECT editie_id FROM editie ORDER BY begindatum DESC LIMIT 1")->fetch();
-$editie_id = $editie['editie_id'];
+$editie = haalGeselecteerdeEditie($pdo);
+if (!$editie) {
+    exit('Er is nog geen editie aangemaakt.');
+}
+$editie_id = (int) $editie['editie_id'];
 
 // Team
 if (isset($_POST['team_maken'])) {
@@ -233,7 +237,7 @@ $wedstrijden = $stmt->fetchAll();
             </div>
         </div>
     </div>
-    <?php include('../Includes/Navigatie.php') ?>
+    <?php include __DIR__ . '/../Includes/Navigatie.php' ?>
 
     <main>
         <h1>Wedstrijden</h1>

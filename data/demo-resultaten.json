@@ -1,0 +1,158 @@
+{
+  "2023": {
+    "deelnemers": 128,
+    "teams": 8,
+    "velden": 4,
+    "wedstrijden": 28,
+    "afgerond": 28,
+    "geannuleerd": 0,
+    "doelpunten": 124,
+    "stand": [
+      {
+        "team": "Team Rood",
+        "gespeeld": 7,
+        "gewonnen": 6,
+        "gelijk": 1,
+        "verloren": 0,
+        "voor": 24,
+        "tegen": 9,
+        "punten": 19
+      },
+      {
+        "team": "Team Blauw",
+        "gespeeld": 7,
+        "gewonnen": 5,
+        "gelijk": 1,
+        "verloren": 1,
+        "voor": 21,
+        "tegen": 12,
+        "punten": 16
+      },
+      {
+        "team": "Team Groen",
+        "gespeeld": 7,
+        "gewonnen": 4,
+        "gelijk": 2,
+        "verloren": 1,
+        "voor": 18,
+        "tegen": 11,
+        "punten": 14
+      },
+      {
+        "team": "Team Geel",
+        "gespeeld": 7,
+        "gewonnen": 4,
+        "gelijk": 0,
+        "verloren": 3,
+        "voor": 17,
+        "tegen": 15,
+        "punten": 12
+      }
+    ],
+    "koploper": "Team Rood"
+  },
+  "2024": {
+    "deelnemers": 142,
+    "teams": 10,
+    "velden": 5,
+    "wedstrijden": 45,
+    "afgerond": 45,
+    "geannuleerd": 0,
+    "doelpunten": 137,
+    "stand": [
+      {
+        "team": "Team Blauw 2",
+        "gespeeld": 9,
+        "gewonnen": 7,
+        "gelijk": 1,
+        "verloren": 1,
+        "voor": 29,
+        "tegen": 13,
+        "punten": 22
+      },
+      {
+        "team": "Team Oranje 1",
+        "gespeeld": 9,
+        "gewonnen": 6,
+        "gelijk": 2,
+        "verloren": 1,
+        "voor": 25,
+        "tegen": 14,
+        "punten": 20
+      },
+      {
+        "team": "Team Rood 1",
+        "gespeeld": 9,
+        "gewonnen": 5,
+        "gelijk": 2,
+        "verloren": 2,
+        "voor": 22,
+        "tegen": 16,
+        "punten": 17
+      },
+      {
+        "team": "Team Groen 2",
+        "gespeeld": 9,
+        "gewonnen": 5,
+        "gelijk": 1,
+        "verloren": 3,
+        "voor": 20,
+        "tegen": 17,
+        "punten": 16
+      }
+    ],
+    "koploper": "Team Blauw 2"
+  },
+  "2025": {
+    "deelnemers": 156,
+    "teams": 10,
+    "velden": 5,
+    "wedstrijden": 45,
+    "afgerond": 44,
+    "geannuleerd": 1,
+    "doelpunten": 149,
+    "stand": [
+      {
+        "team": "Team Groen 1",
+        "gespeeld": 9,
+        "gewonnen": 8,
+        "gelijk": 0,
+        "verloren": 1,
+        "voor": 31,
+        "tegen": 12,
+        "punten": 24
+      },
+      {
+        "team": "Team Geel 2",
+        "gespeeld": 9,
+        "gewonnen": 7,
+        "gelijk": 1,
+        "verloren": 1,
+        "voor": 27,
+        "tegen": 15,
+        "punten": 22
+      },
+      {
+        "team": "Team Rood 2",
+        "gespeeld": 9,
+        "gewonnen": 6,
+        "gelijk": 1,
+        "verloren": 2,
+        "voor": 24,
+        "tegen": 16,
+        "punten": 19
+      },
+      {
+        "team": "Team Blauw 1",
+        "gespeeld": 9,
+        "gewonnen": 5,
+        "gelijk": 2,
+        "verloren": 2,
+        "voor": 21,
+        "tegen": 15,
+        "punten": 17
+      }
+    ],
+    "koploper": "Team Groen 1"
+  }
+}
