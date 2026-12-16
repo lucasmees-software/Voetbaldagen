@@ -86,7 +86,7 @@ $lijst = $deelnemers->ophalen();
 
         <?php if ($melding !== ''): ?>
             <p class="melding"><?= h($melding) ?></p>
-        <?php endif; ?>
+        <?php endif; ?> 
 
         <?php if (!empty($_SESSION['account_id'])): ?>
             <form method="post" class="formulier">
@@ -94,7 +94,7 @@ $lijst = $deelnemers->ophalen();
                 <input type="hidden" name="actie" value="<?= $bewerk ? 'aanpassen' : 'toevoegen' ?>">
                 <input type="hidden" name="deelnemer_id" value="<?= h($bewerk['deelnemer_id'] ?? '') ?>">
 
-                <label>Roepnaam *</label>
+                <label>Roepnaam *</label>   
                 <input type="text" name="roepnaam" maxlength="100" value="<?= h($bewerk['roepnaam'] ?? '') ?>" required>
 
                 <label>Voorvoegsel</label>
@@ -141,11 +141,11 @@ $lijst = $deelnemers->ophalen();
                         <td><?= h($deelnemer['telefoon'] ?? '') ?></td>
                         <?php if (!empty($_SESSION['account_id'])): ?>
                             <td>
-                                <a href="Deelnemers.php?bewerk=<?= (int) $deelnemer['deelnemer_id'] ?>">Aanpassen</a>
+                                <a href="Deelnemers.php?bewerk=<?php $deelnemer['deelnemer_id'] ?>">Aanpassen</a>
                                 <form method="post" class="verwijder">
                                     <?php csrfVeld(); ?>
                                     <input type="hidden" name="actie" value="verwijderen">
-                                    <input type="hidden" name="deelnemer_id" value="<?= (int) $deelnemer['deelnemer_id'] ?>">
+                                    <input type="hidden" nameint="deelnemer_id" value="<?= (int) $deelnemer['deelnemer_id'] ?>">
                                     <button type="submit" onclick="return confirm('Weet je zeker dat je deze deelnemer wilt verwijderen?')">Verwijderen</button>
                                 </form>
                             </td>
@@ -156,5 +156,4 @@ $lijst = $deelnemers->ophalen();
         </table>
     </main>
 </body>
-
 </html>

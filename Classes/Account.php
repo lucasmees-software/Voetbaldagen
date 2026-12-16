@@ -8,7 +8,6 @@ class Account
         global $pdo;
         return $pdo;
     }
-
     public function emailBestaat(string $email): bool
     {
         $stmt = $this->db()->prepare('SELECT 1 FROM account WHERE email = ? LIMIT 1');
@@ -28,7 +27,6 @@ class Account
         $stmt = $this->db()->prepare('INSERT INTO account (email, wachtwoord_hash, rol, kaderlid_id, actief) VALUES (?, ?, ?, ?, 1)');
         $stmt->execute([strtolower(trim($email)), password_hash($wachtwoord, PASSWORD_DEFAULT), $rol, $kaderlidId]);
     }
-
     public function gebruikers(): array
     {
         $sql = "SELECT a.account_id, a.email, a.rol, a.kaderlid_id, a.actief,
@@ -55,8 +53,7 @@ class Account
     {
         $stmt = $this->db()->prepare('UPDATE account SET wachtwoord_hash = ? WHERE account_id = ?');
         $stmt->execute([password_hash($wachtwoord, PASSWORD_DEFAULT), $id]);
-    }
-
+    }   
     public function verwijderen(int $id): void
     {
         $stmt = $this->db()->prepare('DELETE FROM account WHERE account_id = ?');
