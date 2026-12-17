@@ -1,16 +1,15 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistBeheerToegang();
+vereistInloggen();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
 
 // Verbinding
-require_once __DIR__ . '/../Database/Connection.php';
-require_once __DIR__ . '/../Includes/Edities.php';
+require_once '../Database/Connection.php';
 
 $melding = '';
 
 // Editie
-$editie = haalGeselecteerdeEditie($pdo);
+$editie = actieveEditie($pdo);
 if (!$editie) {
     exit('Er is nog geen editie aangemaakt.');
 }
@@ -237,7 +236,7 @@ $wedstrijden = $stmt->fetchAll();
             </div>
         </div>
     </div>
-    <?php include __DIR__ . '/../Includes/Navigatie.php' ?>
+    <?php include('../Includes/Navigatie.php') ?>
 
     <main>
         <h1>Wedstrijden</h1>

@@ -1,16 +1,15 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistBeheerToegang();
+vereistInloggen();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
 
 // Verbinding
-require_once __DIR__ . '/../Database/Connection.php';
-require_once __DIR__ . '/../Includes/Edities.php';
+require_once '../Database/Connection.php';
 
 $melding = '';
 
 // Editie
-$editie = haalGeselecteerdeEditie($pdo);
+$editie = actieveEditie($pdo);
 if (!$editie) {
     exit('Er is nog geen editie aangemaakt.');
 }
@@ -431,7 +430,7 @@ foreach ($toernooien as $toernooi) {
         </div>
     </div>
 
-    <?php include __DIR__ . '/../Includes/Navigatie.php' ?>
+    <?php include('../Includes/Navigatie.php') ?>
 
     <main>
         <h1>Wedstrijden</h1>
@@ -637,12 +636,7 @@ foreach ($toernooien as $toernooi) {
                         <td><?= htmlspecialchars($w['thuis']) ?></td>
                         <td><?= htmlspecialchars($w['uit']) ?></td>
                         <td><?= $w['score_thuis'] !== null ? $w['score_thuis'] . ' - ' . $w['score_uit'] : '-' ?></td>
-                        <td><?= htmlspecialchars([
-                            'GEPLAND' => 'Gepland',
-                            'LIVE' => 'Gestart',
-                            'AFGEROND' => 'Afgerond',
-                            'GEANNULEERD' => 'Geannuleerd',
-                        ][$w['status']] ?? $w['status'], ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $w['status'] ?></td>
                         <td>
                             <form class="rij-form" action="Wedstrijden.php" method="post"
                                 onsubmit="return confirm('Wedstrijd verwijderen?');">

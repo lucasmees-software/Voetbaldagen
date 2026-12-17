@@ -1,15 +1,17 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistBeheerToegang();
+vereistInloggen();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') controleerCsrf();
 require_once __DIR__ . '/../Database/Connection.php';
-require_once __DIR__ . '/../Includes/Edities.php';
 require_once __DIR__ . '/../Classes/Kaderleden.php';
 
 $melding = '';
 $fout = '';
-$editie = haalGeselecteerdeEditie($pdo);
+$editie = actieveEditie($pdo);
 $editieId = (int) ($editie['editie_id'] ?? 0);
+if (!$editie) {
+    exit('Er is nog geen editie aangemaakt.');
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $editieId) {
     try {

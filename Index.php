@@ -1,19 +1,17 @@
 <?php
 require_once __DIR__ . '/Includes/Beveiliging.php';
 $ingelogd = !empty($_SESSION['account_id']);
-if ($ingelogd) { vereistBeheerToegang(); }
 $stats = ['deelnemers' => 0, 'teams' => 0, 'kaderleden' => 0, 'wedstrijden' => 0];
 $editieNaam = 'Geen editie ingesteld';
 $importPad = 'Pages/ImportCsv.php';
 
 if ($ingelogd) {
     require_once __DIR__ . '/Database/Connection.php';
-    require_once __DIR__ . '/Includes/Edities.php';
     try {
-        $editie = haalGeselecteerdeEditie($pdo);
+        $editie = actieveEditie($pdo);
         if ($editie) {
             $editieId = (int) $editie['editie_id'];
-            $editieNaam = (string) $editie['naam'];
+            $editieNaam = (string) ($editie['naam'] ?? 'Huidige editie');
             $queries = [
                 'deelnemers' => ["SELECT COUNT(*) FROM inschrijving WHERE editie_id = ? AND status = 'INGESCHREVEN'", $editieId],
                 'teams' => ["SELECT COUNT(*) FROM basisteam WHERE editie_id = ?", $editieId],
@@ -57,9 +55,8 @@ if ($ingelogd) {
             <div>
                 <span class="eyebrow">Beheeromgeving / <?= h($editieNaam) ?></span>
                 <h1>Goedemorgen!</h1>
-                <p>Hier vind je alles wat je nodig hebt om de voetbaldagen soepel te organiseren. De gekozen editie blijft actief terwijl je door het beheersysteem navigeert.</p>
+                <p>Hier vind je alles wat je nodig hebt om de voetbaldagen soepel te organiseren.</p>
             </div>
-            <a class="button" href="Pages/Edities.php">Edities &amp; resultaten bekijken</a>
             <a class="button" href="<?= h($importPad) ?>">+ Inschrijvingen importeren</a>
         </section>
 

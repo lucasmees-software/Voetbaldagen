@@ -1,28 +1,43 @@
 <?php
 require_once __DIR__ . '/../Includes/Beveiliging.php';
-vereistBeheerToegang();
+vereistInloggen();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { controleerCsrf(); }
 require_once __DIR__ . '/../Database/Connection.php';
-require_once __DIR__ . '/../Includes/Edities.php';
 require_once __DIR__ . '/../Classes/Teams.php';
 
+$actieveEditie = actieveEditie($pdo);
+if (!$actieveEditie) {
+    exit('Er is nog geen editie aangemaakt.');
+}
+$actieveEditieId = (int) $actieveEditie['editie_id'];
 $teams = new Teams($pdo);
-$geselecteerdeEditie = haalGeselecteerdeEditie($pdo);
-$geselecteerdeEditieId = (int) ($geselecteerdeEditie['editie_id'] ?? 0);
 $melding = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     controleerCsrf();
-    vereistBeheerToegang();
+    vereistInloggen();
 
     $actie = tekstVeld($_POST, 'actie');
     $id = positiefGetal($_POST['basisteam_id'] ?? null);
 
     try {
+        if (in_array($actie, ['verwijderen', 'aanpassen'], true) && $id > 0) {
+            $controle = $pdo->prepare(
+                'SELECT 1 FROM basisteam WHERE basisteam_id = ? AND editie_id = ?'
+            );
+            $controle->execute([(int) $id, $actieveEditieId]);
+            if (!$controle->fetchColumn()) {
+                throw new RuntimeException('Dit team hoort niet bij de actieve editie.');
+            }
+        }
+
         if ($actie === 'verwijderen' && $id > 0) {
             $teams->verwijderen($id);
         } elseif (in_array($actie, ['toevoegen', 'aanpassen'], true)) {
             $editieId = positiefGetal($_POST['editie_id'] ?? null);
+            if ($editieId !== false && (int) $editieId !== $actieveEditieId) {
+                throw new RuntimeException('Je kunt alleen teams beheren binnen de actieve editie.');
+            }
             $doel = positiefGetal($_POST['doel_aantal_deelnemers'] ?? null);
             $naam = tekstVeld($_POST, 'naam');
 
@@ -52,16 +67,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: Teams.php');
             exit;
         }
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        $melding = $actie === 'verwijderen'
-            ? 'Dit team kan niet worden verwijderd, omdat er nog gegevens aan gekoppeld zijn.'
-            : 'Opslaan is niet gelukt. Controleer of dit team al bestaat voor deze editie.';
+    } catch (Throwable $e) {
+        error_log('Teambeheer: ' . $e->getMessage());
+        if ($e instanceof RuntimeException) {
+            $melding = $e->getMessage();
+        } else {
+            $melding = $actie === 'verwijderen'
+                ? 'Dit team kan niet worden verwijderd, omdat er nog gegevens aan gekoppeld zijn.'
+                : 'Opslaan is niet gelukt. Controleer of dit team al bestaat voor deze editie.';
+        }
     }
 }
 
-$lijst = $teams->ophalen($geselecteerdeEditieId > 0 ? $geselecteerdeEditieId : null);
-$edities = $teams->ophalenEdities();
+$lijst = $teams->ophalen($actieveEditieId);
+$edities = [$actieveEditie];
 $ingelogd = !empty($_SESSION['account_id']);
 ?>
 <!DOCTYPE html>
@@ -72,6 +91,7 @@ $ingelogd = !empty($_SESSION['account_id']);
     <link rel="stylesheet" href="../Css/Stylesheet.css">
 </head>
 <body>
+    <body>
         <div class="ball-layer" id="ballLayer" aria-hidden="true"></div>
 
     <div class="service-strip">
@@ -91,9 +111,7 @@ $ingelogd = !empty($_SESSION['account_id']);
 
 <main>
     <h1>Teams</h1>
-    <?php if ($geselecteerdeEditie): ?>
-        <p>Geselecteerde editie: <strong><?= h($geselecteerdeEditie['naam']) ?></strong></p>
-    <?php endif; ?>
+    <p>Actieve editie: <strong><?= h($actieveEditie['naam']) ?></strong></p>
 
     <?php if ($melding !== ''): ?>
         <p class="melding"><?= h($melding) ?></p>
@@ -144,7 +162,7 @@ $ingelogd = !empty($_SESSION['account_id']);
                     <label>Editie *</label>
                     <select name="editie_id" required>
                         <?php foreach ($edities as $editie): ?>
-                            <option value="<?= (int) $editie['editie_id'] ?>" <?= (int) $editie['editie_id'] === $geselecteerdeEditieId ? 'selected' : '' ?>><?= h($editie['naam']) ?></option>
+                            <option value="<?= (int) $editie['editie_id'] ?>"><?= h($editie['naam']) ?></option>
                         <?php endforeach; ?>
                     </select>
 
@@ -173,7 +191,7 @@ $ingelogd = !empty($_SESSION['account_id']);
                     <label>Editie *</label>
                     <select name="editie_id" id="bewerkEditie" required>
                         <?php foreach ($edities as $editie): ?>
-                            <option value="<?= (int) $editie['editie_id'] ?>" <?= (int) $editie['editie_id'] === $geselecteerdeEditieId ? 'selected' : '' ?>><?= h($editie['naam']) ?></option>
+                            <option value="<?= (int) $editie['editie_id'] ?>"><?= h($editie['naam']) ?></option>
                         <?php endforeach; ?>
                     </select>
 

@@ -11,17 +11,21 @@ class Teams
     // alle teams ophalen, met de naam van de editie erbij
     public function ophalen(?int $editieId = null): array
     {
-        $sql = "SELECT basisteam.*, editie.naam AS editie_naam
-                FROM basisteam
-                JOIN editie ON editie.editie_id = basisteam.editie_id";
-        if ($editieId !== null && $editieId > 0) {
+        if ($editieId !== null) {
             $stmt = $this->conn->prepare(
-                $sql . " WHERE basisteam.editie_id = ? ORDER BY basisteam.basisteam_id"
+                "SELECT basisteam.*, editie.naam AS editie_naam
+                 FROM basisteam
+                 JOIN editie ON editie.editie_id = basisteam.editie_id
+                 WHERE basisteam.editie_id = ?
+                 ORDER BY basisteam.basisteam_id"
             );
             $stmt->execute([$editieId]);
         } else {
             $stmt = $this->conn->query(
-                $sql . " ORDER BY basisteam.editie_id, basisteam.basisteam_id"
+                "SELECT basisteam.*, editie.naam AS editie_naam
+                 FROM basisteam
+                 JOIN editie ON editie.editie_id = basisteam.editie_id
+                 ORDER BY basisteam.editie_id, basisteam.basisteam_id"
             );
         }
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
