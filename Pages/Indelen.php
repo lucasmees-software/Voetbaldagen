@@ -909,6 +909,5 @@ $huidigKeeperMax = 2;
 .melding.fout{background:#fff0ee;color:#a52a25}
 @media(max-width:900px){.indeling-grid{grid-template-columns:1fr}}
 </style>
-
 </body>
 </html>
